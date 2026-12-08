@@ -6,6 +6,9 @@ A live controller for hands-on workshops, shaped like a cartoon classroom.
 - **The host** sees the whole classroom. Characters wave when they raise a hand, cheer when they finish, and get more frustrated the longer they're stuck. **Next step** only unlocks when everyone present is green. **Hold to force skip** moves on anyway and logs who was left behind.
 - The participant's screen escalates too: calm, then amber, then pulsing red, then an SOS mode with hazard stripes and a vibration.
 
+- **Schedule a room ahead of time**, with or without written steps. People can take a seat early; the room waits in a lobby until the host presses **Start workshop**. Without written steps the host guides out loud and the board just shows Step 1, Step 2 and so on.
+- **Host links** (`/host/CODE?key=…`) let any browser co-host a room, for example a mentor's laptop. Share them only with co-hosts.
+
 It's a PWA built with Vite and TypeScript (no framework) on Firebase Realtime Database, with anonymous sign-in.
 
 ## Run it locally
@@ -58,12 +61,15 @@ rooms/{CODE}
   people    { uid: { name, sp, seat, online, joinedAt } }
   status    { uid: { s: work|help|done, k, at, claimedBy?, claimedAt? } }
   log       { pushId: { step, n, done, skipped, took, at } }
+hostKeys/{CODE}          secret behind host links, unreadable
+hostClaims/{CODE}/{uid}  a co-host's copy of the key, checked by the rules
 ```
 
 - `status.k` is the `stepStartedAt` of the step it belongs to. When the host moves on, every old status stops counting, so nobody has to reset anything.
 - `people.online` is kept up to date with `onDisconnect`. People who are away are dimmed and don't block **Next step**.
 - Moods come from timestamps on each device: annoyed at 5, frustrated at 9 and meltdown at 13 minutes on a step, or 2, 4 and 6 minutes with an unanswered hand up. A claimed hand calms them down. Being behind 60% of the room adds one level. See `src/room.ts`.
-- `database.rules.json` lets only the host change the step, size and log. Participants can only write their own person, status and seat, and only take an empty seat.
+- `meta.startsAt` and `state.lobby` hold a scheduled room in its lobby. Without `steps`, the room keeps going until the host presses **End workshop**.
+- `database.rules.json` lets only the host and co-hosts change the step, size and log. Participants can only write their own person, status and seat, and only take an empty seat.
 
 ## Code map
 

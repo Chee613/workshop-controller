@@ -1,10 +1,19 @@
 import qrcode from 'qrcode-generator';
 import { characterSVG, SPECIES } from '../characters';
 import { createClassroom, STAGE_HTML } from '../classroom';
-import { signedIn } from '../firebase';
+import { serverNow, signedIn } from '../firebase';
+import { hostedRooms, rememberHosted } from './home';
 import {
   addTestPeople,
   claimHelp,
+  claimHost,
+  endWorkshop,
+  formatStart,
+  hasSteps,
+  hostLink,
+  isHostOf,
+  setSchedule,
+  startWorkshop,
   elapsed,
   finishStep,
   goToStep,
@@ -21,7 +30,7 @@ import {
   type Seated,
   type StatusKind
 } from '../room';
-import { esc, fmt, q, setClass, text } from '../util';
+import { countdown, esc, fmt, q, setClass, text, toLocalInput } from '../util';
 
 const LABEL: Record<StatusKind, string> = { work: 'working', help: 'hand raised', done: 'done' };
 
@@ -30,7 +39,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
   <header class="top">
     <div class="brand"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><h1 id="title">Workshop Room</h1><small>Host view</small></div></div>
     <div class="room"><div class="qr" id="qr" role="img" aria-label="QR code for the join link"></div>
-      <div><small>Room code</small><div class="code">${esc(code)}</div><button class="link" id="copy">Copy join link</button></div></div>
+      <div><small>Room code</small><div class="code">${esc(code)}</div><button class="link" id="copy">Copy join link</button> <button class="link" id="copyHost" hidden>Copy host link</button></div></div>
     <div class="ctrls">
       <label>Classroom size<select id="size">${SIZES.map((s) => `<option value="${s.id}">${s.label}</option>`).join('')}</select></label>
       ${import.meta.env.DEV ? '<button id="bots">Add 6 test people</button>' : ''}
@@ -45,10 +54,16 @@ export function hostView(root: HTMLElement, code: string): () => void {
           <div class="bar" aria-hidden="true"><i id="barG" class="g"></i><i id="barY" class="y"></i><i id="barR" class="r"></i></div>
           <div class="counts"><span class="cg"><b id="nG">0</b>done</span><span class="cr"><b id="nR">0</b>working</span><span class="cy"><b id="nY">0</b>need help</span><span class="ca"><b id="nA">0</b>away</span></div>
         </div>
-        <div class="acts">
+        <div class="acts" id="runActs">
           <button id="prev">Back a step</button>
           <button id="next" class="locked">Next step</button>
           <button id="skip" class="hold"><span class="fill"></span><span>Hold to force skip</span></button>
+          <button id="end" class="danger-text" hidden>End workshop</button>
+        </div>
+        <div class="lobby" id="lobbyBox" hidden>
+          <div><b id="lobbyWhen"></b><small id="lobbyIn"></small></div>
+          <form class="resched" id="resched"><label for="newStart">Move to</label><input id="newStart" type="datetime-local"><button type="submit">Save</button></form>
+          <button class="primary" id="start">Start workshop</button>
         </div>
         <p class="msg" id="msg" aria-live="polite"></p>
       </div>
@@ -78,19 +93,37 @@ export function hostView(root: HTMLElement, code: string): () => void {
   const classroom = createClassroom(q(root, '.main'), { interactive: true });
   const floor = classroom.floor;
   const msg = (t: string) => text(q(root, '#msg'), t);
-  const isHost = () => !!room?.meta && room.meta.hostUid === uid;
+  let hosting: boolean | null = null;
+  const isHost = () => hosting === true || (!!room?.meta && room.meta.hostUid === uid);
   const guard = (): boolean => {
     if (isHost()) return true;
-    msg("Only the room's host can do that.");
+    msg("Only the room's host can do that. Open the room from its host link.");
     return false;
   };
   const failed = (e: unknown) => msg(e instanceof Error ? e.message : 'That did not save. Check your connection.');
 
+  // A host link (?key=…) makes this browser a co-host. The key then leaves the
+  // address bar, so it doesn't show on a projector or in a screenshot.
+  const urlKey = new URLSearchParams(location.search).get('key');
+  let hostKey = urlKey ?? hostedRooms().find((r) => r.code === code)?.key ?? '';
+  if (urlKey) {
+    const clean = new URL(location.href);
+    clean.searchParams.delete('key');
+    history.replaceState(null, '', clean.pathname + clean.search);
+  }
+
   let unwatch = () => {};
   signedIn().then((u) => {
     uid = u.uid;
-    unwatch = watchRoom(code, (r) => {
+    unwatch = watchRoom(code, async (r) => {
       room = r;
+      if (hosting === null && r?.meta) {
+        hosting = false;
+        if (r.meta.hostUid !== uid && hostKey) await claimHost(code, hostKey).catch(() => msg("That host link didn't work. Ask the host for a fresh one."));
+        hosting = await isHostOf(code, r).catch(() => false);
+        if (hosting) rememberHosted({ code, title: r.meta.title, ...(hostKey ? { key: hostKey } : {}), ...(r.meta.startsAt ? { startsAt: r.meta.startsAt } : {}) });
+        else hostKey = '';
+      }
       render();
     });
   });
@@ -131,9 +164,23 @@ export function hostView(root: HTMLElement, code: string): () => void {
 
     const allDone = present > 0 && g === present;
     const next = q(root, '#next');
-    const last = state.step >= steps.length - 1;
+    const last = hasSteps(r) && state.step >= steps.length - 1;
     setClass(next, allDone ? 'ready' : 'locked');
     text(next, state.finished ? 'Workshop finished' : !present ? 'Next step · nobody here yet' : allDone ? (last ? 'Finish workshop' : 'Next step') : `Next step · waiting for ${present - g}`);
+
+    // Lobby: a scheduled room waits for Start. Rooms without written steps end by hand.
+    q(root, '#lobbyBox').hidden = !state.lobby;
+    q(root, '#runActs').hidden = !!state.lobby || !!state.finished;
+    q(root, '#end').hidden = hasSteps(r);
+    q(root, '#copyHost').hidden = !(hosting && hostKey);
+    if (state.lobby) {
+      const startsAt = r.meta!.startsAt;
+      text(q(root, '#lobbyWhen'), startsAt ? `Scheduled for ${formatStart(startsAt)}` : 'Waiting to start');
+      const until = startsAt ? startsAt - serverNow() : 0;
+      text(q(root, '#lobbyIn'), `${present} seated · ${until > 0 ? 'starts in ' + countdown(until) : 'ready when you are'}`);
+      const input = q<HTMLInputElement>(root, '#newStart');
+      if (!input.value && startsAt) input.value = toLocalInput(startsAt);
+    }
 
     renderQueue(r, people);
     renderInspector(r, people);
@@ -181,11 +228,48 @@ export function hostView(root: HTMLElement, code: string): () => void {
     if (sig === logSig) return;
     logSig = sig;
     q(root, '#log').innerHTML = entries.length
-      ? entries.map((l) => `<li class="plain"><b>Step ${l.step + 1}: ${esc(r.steps?.[l.step]?.t ?? '')}</b><small>${l.skipped ? `Force skipped · ${l.n - l.done} of ${l.n} not done` : `All ${l.n} done`} · ${fmt(l.took)}</small></li>`).join('')
+      ? entries.map((l) => `<li class="plain"><b>Step ${l.step + 1}${r.steps?.[l.step] ? ': ' + esc(r.steps[l.step].t) : ''}</b><small>${l.skipped ? `Force skipped · ${l.n - l.done} of ${l.n} not done` : `All ${l.n} done`} · ${fmt(l.took)}</small></li>`).join('')
       : '<li class="plain"><p class="muted">Finished steps show up here.</p></li>';
   }
 
   // Events
+  q(root, '#start').addEventListener('click', () => {
+    if (room && guard()) startWorkshop(code).then(() => msg('The workshop has started.'), failed);
+  });
+
+  q<HTMLFormElement>(root, '#resched').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!room || !guard()) return;
+    const at = new Date(q<HTMLInputElement>(root, '#newStart').value).getTime();
+    if (!Number.isFinite(at)) return msg('Pick a date and time.');
+    setSchedule(code, at).then(() => {
+      rememberHosted({ code, title: room!.meta!.title, startsAt: at });
+      msg(`Moved to ${formatStart(at)}.`);
+    }, failed);
+  });
+
+  // End workshop asks twice, since it can't be undone from the room.
+  let endArmed = 0;
+  q(root, '#end').addEventListener('click', () => {
+    if (!room || !guard()) return;
+    const b = q(root, '#end');
+    if (Date.now() - endArmed > 4000) {
+      endArmed = Date.now();
+      b.textContent = 'Tap again to end';
+      setTimeout(() => (b.textContent = 'End workshop'), 4000);
+      return;
+    }
+    endWorkshop(code, room).then(() => msg('Workshop ended.'), failed);
+  });
+
+  q(root, '#copyHost').addEventListener('click', () => {
+    const link = hostLink(code, hostKey);
+    navigator.clipboard.writeText(link).then(
+      () => msg('Host link copied. Anyone with it can control this room, so share it only with co-hosts.'),
+      () => msg(`Host link: ${link}`)
+    );
+  });
+
   floor.addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLElement>('[data-uid]');
     if (!b) return;

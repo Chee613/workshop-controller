@@ -1,8 +1,22 @@
 import { characterSVG, SPECIES, SPECIES_IDS } from '../characters';
 import { createClassroom, STAGE_HTML } from '../classroom';
-import { signedIn } from '../firebase';
-import { elapsed, joinRoom, keepPresence, removePerson, seatName, seated, setStatus, watchRoom, type Room, type Seated } from '../room';
-import { esc, fmt, q, setClass, text } from '../util';
+import { serverNow, signedIn } from '../firebase';
+import {
+  elapsed,
+  formatStart,
+  hasSteps,
+  joinRoom,
+  keepPresence,
+  removePerson,
+  seatName,
+  seated,
+  setStatus,
+  stepLabel,
+  watchRoom,
+  type Room,
+  type Seated
+} from '../room';
+import { countdown, esc, q, setClass, text } from '../util';
 
 const NAME_KEY = 'workshop-room:name';
 const SP_KEY = 'workshop-room:sp';
@@ -22,7 +36,7 @@ export function participantView(root: HTMLElement, code: string): () => void {
       <div class="scr" id="join" hidden>
         <form id="joinForm" novalidate>
           <h1>Join <span id="jTitle">the workshop</span></h1>
-          <p class="muted">Room <b>${esc(code)}</b></p>
+          <p class="muted" id="jWhen">Room <b>${esc(code)}</b></p>
           <label for="jName">Your name</label>
           <input id="jName" maxlength="24" autocomplete="nickname" placeholder="Alex Tan" value="${esc(savedName)}">
           <fieldset><legend>Pick your character</legend><div class="picker">${SPECIES_IDS.map((id) => `<label class="pick"><input type="radio" name="sp" value="${id}"${id === savedSp ? ' checked' : ''}><span class="av st-work lv-0">${characterSVG(id)}</span>${SPECIES[id].n}</label>`).join('')}</div></fieldset>
@@ -30,28 +44,25 @@ export function participantView(root: HTMLElement, code: string): () => void {
           <button class="big primary" type="submit" id="jBtn">Take a seat</button>
         </form>
       </div>
-      <div class="scr" id="roomV" hidden>
+      <div class="scr room-scr" id="roomV" hidden>
         <div class="hazard" aria-hidden="true"></div>
         <div class="ph-top"><span id="pTitle"></span><span id="pStep"></span></div>
-        <div class="prog" aria-hidden="true"><i id="pProg"></i></div>
-        <div class="alert" id="pAlert" aria-live="polite"></div>
-        <div class="seg" role="tablist" aria-label="View">
-          <button role="tab" id="tMe" aria-selected="true" aria-controls="vMe">My step</button>
-          <button role="tab" id="tClass" aria-selected="false" aria-controls="vClass">Classroom</button>
+        <div class="prog" id="pProgBar" aria-hidden="true"><i id="pProg"></i></div>
+        <div class="status-row">
+          <span class="av" id="pAv"></span>
+          <div class="alert" id="pAlert" aria-live="polite"></div>
         </div>
-        <div class="view" id="vMe" role="tabpanel" aria-labelledby="tMe">
-          <div class="me-row"><span class="av" id="pAv"></span><div><h2 id="pName"></h2><small id="pT"></small><small id="pSeat"></small></div></div>
-          <article class="step"><h3 id="sTitle"></h3><p id="sBody"></p><code id="sCode"></code></article>
-          <button class="big b-done" id="bDone">I'm done</button>
-          <button class="undo" id="bUndo" hidden>Undo, I'm not finished yet</button>
-          <button class="big b-hand" id="bHand">Raise hand</button>
-        </div>
-        <div class="view mini-room" id="vClass" role="tabpanel" aria-labelledby="tClass" hidden>
-          ${STAGE_HTML}
-          <p class="legend"><span><i class="lg-g"></i>Done</span><span><i class="lg-y"></i>Hand up</span><span><i class="lg-r"></i>Stuck a while</span></p>
-        </div>
-        <small id="pClass" class="center"></small>
+        <article class="step" id="pStepCard"><h3 id="sTitle"></h3><p id="sBody"></p><code id="sCode"></code></article>
+        <div class="mini-room" id="pRoom">${STAGE_HTML}</div>
+        <p class="legend"><span><i class="lg-g"></i>Done</span><span><i class="lg-y"></i>Hand up</span><span><i class="lg-r"></i>Stuck a while</span><span id="pClass"></span></p>
         <button class="leave" id="leave">Leave room</button>
+        <div class="actions" id="actions">
+          <button class="undo" id="bUndo" hidden>Undo, I'm not finished yet</button>
+          <div class="act-row">
+            <button class="b-done" id="bDone">I'm done</button>
+            <button class="b-hand" id="bHand">Raise hand</button>
+          </div>
+        </div>
       </div>
       <div class="scr" id="ended" hidden>
         <h1>That's a wrap</h1>
@@ -72,9 +83,8 @@ export function participantView(root: HTMLElement, code: string): () => void {
   let lastStepKey = 0;
   let wakeLock: { release(): Promise<void> } | null = null;
   const phone = q(root, '#phone');
-  const classroom = createClassroom(q(root, '#vClass'), { interactive: false, meUid: () => uid });
-  let view: 'me' | 'class' = 'me';
-  const show =(id: 'loading' | 'join' | 'roomV' | 'ended') => {
+  const classroom = createClassroom(q(root, '#pRoom'), { interactive: false, meUid: () => uid });
+  const show = (id: 'loading' | 'join' | 'roomV' | 'ended') => {
     for (const s of ['loading', 'join', 'roomV', 'ended']) q(root, '#' + s).hidden = s !== id;
   };
 
@@ -104,6 +114,7 @@ export function participantView(root: HTMLElement, code: string): () => void {
       return;
     }
     text(q(root, '#jTitle'), room.meta.title);
+    if (room.state.lobby && room.meta.startsAt) text(q(root, '#jWhen'), `Room ${code} · starts ${formatStart(room.meta.startsAt)}`);
     const m = me();
     if (!m) {
       if (wasSeated) {
@@ -137,14 +148,13 @@ export function participantView(root: HTMLElement, code: string): () => void {
   function updateRoom(r: Room, m: Seated): void {
     const steps = r.steps ?? [];
     const state = r.state!;
+    const lobby = !!state.lobby;
     const step = steps[state.step];
     const all = seated(r);
     const everyone = all.filter((x) => x.online);
-    if (view === 'class') classroom.update(r, all);
-    // A red dot on "My step" when things get urgent while looking at the class.
-    q(root, '#tMe').classList.toggle('alert', view === 'class' && m.s !== 'done' && m.lv >= 2);
     const done = everyone.filter((x) => x.s === 'done').length;
     const hands = everyone.filter((x) => x.s === 'help');
+    classroom.update(r, all);
 
     if (state.stepStartedAt !== lastStepKey) {
       lastStepKey = state.stepStartedAt;
@@ -156,19 +166,20 @@ export function participantView(root: HTMLElement, code: string): () => void {
     if (m.claimed && !lastClaimed) buzz([80, 60, 80]);
     lastClaimed = m.claimed;
 
-    const vibe = m.s === 'done' ? 'vd' : m.s === 'help' ? 'vh' : `v${m.lv}`;
+    const vibe = lobby ? 'v0' : m.s === 'done' ? 'vd' : m.s === 'help' ? 'vh' : `v${m.lv}`;
     setClass(phone, `phone ${vibe}`);
     if (avatarSp !== m.p.sp) {
       avatarSp = m.p.sp;
       q(root, '#pAv').innerHTML = characterSVG(m.p.sp);
     }
     setClass(q(root, '#pAv'), `av st-${m.s} lv-${m.lv}${m.claimed ? ' claimed' : ''}`);
-    text(q(root, '#pTitle'), r.meta!.title);
-    text(q(root, '#pStep'), `Step ${state.step + 1} of ${steps.length}`);
+    text(q(root, '#pTitle'), `${m.p.name} · ${seatName(m.p.seat, r.meta!.cols)}`);
+    text(q(root, '#pStep'), stepLabel(r));
+    q(root, '#pProgBar').hidden = lobby || !hasSteps(r);
     q(root, '#pProg').style.width = `${((state.step + (m.s === 'done' ? 1 : 0)) / Math.max(1, steps.length)) * 100}%`;
-    text(q(root, '#pName'), m.p.name);
-    text(q(root, '#pSeat'), seatName(m.p.seat, r.meta!.cols));
-    text(q(root, '#pT'), m.s === 'done' ? `Done in ${fmt(m.took)}` : m.s === 'help' ? `Hand up for ${fmt(elapsed(m.since))}` : `${fmt(elapsed(m.since))} on this step`);
+
+    // The written step, when there is one. Without one the board says it all.
+    q(root, '#pStepCard').hidden = lobby || !step;
     text(q(root, '#sTitle'), step?.t ?? '');
     text(q(root, '#sBody'), step?.b ?? '');
     const codeEl = q(root, '#sCode');
@@ -178,23 +189,28 @@ export function participantView(root: HTMLElement, code: string): () => void {
     const left = everyone.length - done;
     const queuePos = hands.filter((x) => !x.claimed).sort((a, b) => a.since - b.since).findIndex((x) => x.uid === m.uid) + 1;
     const mins = Math.floor(elapsed(m.since) / 60000);
-    const alert =
-      m.s === 'done'
+    const until = (r.meta!.startsAt ?? 0) - serverNow();
+    const doneHint = hasSteps(r) ? "Work through the step, then tap I'm done." : "Follow the host, then tap I'm done when you've finished this step.";
+    const alert = lobby
+      ? until > 0 ? `You're in. The workshop starts in ${countdown(until)}.` : "You're in. Waiting for the host to start."
+      : m.s === 'done'
         ? left ? `Nice work. Waiting for ${left} ${left === 1 ? 'other' : 'others'}.` : 'Everyone is done. The next step is coming.'
         : m.s === 'help'
           ? m.claimed ? 'Help is on the way to your seat.' : `Hand up. You're number ${queuePos} in the help queue.`
           : [
-              "Work through the step, then tap I'm done.",
+              doneHint,
               "Taking a while? That's normal. Raise your hand if you're stuck.",
               `You're falling behind: ${done} of ${everyone.length} are done.`,
               `SOS: stuck for ${mins} minutes. Raise your hand now.`
             ][m.lv];
     text(q(root, '#pAlert'), alert);
-    // Once done, the big green button steps aside for a quiet undo.
+
+    q(root, '#actions').hidden = lobby;
+    // Once done, the green button steps aside for a quiet undo.
     q(root, '#bDone').hidden = m.s === 'done';
     q(root, '#bUndo').hidden = m.s !== 'done';
     text(q(root, '#bHand'), m.s === 'help' ? 'Lower my hand' : 'Raise hand');
-    text(q(root, '#pClass'), `${done} of ${everyone.length} done · ${hands.length} ${hands.length === 1 ? 'hand' : 'hands'} up`);
+    text(q(root, '#pClass'), lobby ? `${everyone.length} seated` : `${done} of ${everyone.length} done`);
   }
 
   async function requestWakeLock(): Promise<void> {
@@ -240,7 +256,7 @@ export function participantView(root: HTMLElement, code: string): () => void {
 
   q(root, '#bDone').addEventListener('click', () => {
     const m = me();
-    if (!m || !room || m.s === 'done') return;
+    if (!m || !room || m.s === 'done' || room.state?.lobby) return;
     confetti();
     setStatus(code, room, uid, 'done', m.s).catch(fail);
   });
@@ -248,20 +264,9 @@ export function participantView(root: HTMLElement, code: string): () => void {
     const m = me();
     if (m && room && m.s === 'done') setStatus(code, room, uid, 'work', m.s).catch(fail);
   });
-
-  const switchView = (next: 'me' | 'class') => {
-    view = next;
-    q(root, '#vMe').hidden = next !== 'me';
-    q(root, '#vClass').hidden = next !== 'class';
-    q(root, '#tMe').setAttribute('aria-selected', String(next === 'me'));
-    q(root, '#tClass').setAttribute('aria-selected', String(next === 'class'));
-    render();
-  };
-  q(root, '#tMe').addEventListener('click', () => switchView('me'));
-  q(root, '#tClass').addEventListener('click', () => switchView('class'));
   q(root, '#bHand').addEventListener('click', () => {
     const m = me();
-    if (m && room) setStatus(code, room, uid, m.s === 'help' ? 'work' : 'help', m.s).catch(fail);
+    if (m && room && !room.state?.lobby) setStatus(code, room, uid, m.s === 'help' ? 'work' : 'help', m.s).catch(fail);
   });
   q(root, '#leave').addEventListener('click', () => {
     const m = me();

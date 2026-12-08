@@ -1,6 +1,7 @@
 import { characterSVG, EMPTY_SEAT_SVG } from './characters';
-import { elapsed, type Room, type Seated, type StatusKind } from './room';
-import { esc, fmt, q, setClass, text } from './util';
+import { serverNow } from './firebase';
+import { elapsed, hasSteps, stepLabel, type Room, type Seated, type StatusKind } from './room';
+import { countdown, esc, fmt, q, setClass, text } from './util';
 
 const LABEL: Record<StatusKind, string> = { work: 'working', help: 'hand raised', done: 'done' };
 
@@ -11,7 +12,7 @@ export const STAGE_HTML = `
     <svg class="bunting" aria-hidden="true"><defs><pattern id="bt" width="104" height="28" patternUnits="userSpaceOnUse"><path d="M2 3h22l-11 19z" fill="#EA4335"/><path d="M28 3h22l-11 19z" fill="#FBBC04"/><path d="M54 3h22l-11 19z" fill="#34A853"/><path d="M80 3h22l-11 19z" fill="#4285F4"/></pattern></defs><rect width="100%" height="28" fill="url(#bt)"/><rect width="100%" height="3" fill="#8a6a48"/></svg>
     <div class="win" aria-hidden="true"></div>
     <div class="board"><span class="stepNo"></span><b class="stepTitle"></b></div>
-    <div class="clock"><div class="cface" aria-hidden="true"><i class="hm"></i><i class="hs"></i></div><b class="clockT">00:00</b><small>on this step</small></div>
+    <div class="clock"><div class="cface" aria-hidden="true"><i class="hm"></i><i class="hs"></i></div><b class="clockT">00:00</b><small class="clockS">on this step</small></div>
   </div>
   <div class="floor"></div>
   <div class="party">Everyone's green</div>
@@ -87,13 +88,21 @@ export function createClassroom(holder: HTMLElement, opts: { interactive: boolea
 
     const steps = room.steps ?? [];
     const state = room.state!;
-    const el = elapsed(state.stepStartedAt);
-    text(q(stage, '.stepNo'), state.finished ? 'All steps finished' : `Step ${state.step + 1} of ${steps.length}`);
-    text(q(stage, '.stepTitle'), state.finished ? 'Workshop complete' : steps[state.step]?.t ?? '');
-    text(q(stage, '.clockT'), fmt(el));
+    const el = state.lobby ? 0 : elapsed(state.stepStartedAt);
+    const until = (room.meta!.startsAt ?? 0) - serverNow();
+    text(q(stage, '.stepNo'), stepLabel(room));
+    text(
+      q(stage, '.stepTitle'),
+      state.finished ? 'Workshop complete'
+        : state.lobby ? room.meta!.title
+        : hasSteps(room) ? steps[state.step]?.t ?? ''
+        : 'Follow along with the host'
+    );
+    text(q(stage, '.clockT'), state.lobby ? (until > 0 ? countdown(until) : 'Soon') : fmt(el));
+    text(q(stage, '.clockS'), state.lobby ? 'to start' : 'on this step');
     q(stage, '.hs').style.transform = `rotate(${((el / 1000) % 60) * 6}deg)`;
     q(stage, '.hm').style.transform = `rotate(${((el / 60000) % 60) * 6}deg)`;
-    stage.classList.toggle('all', present > 0 && done === present && !state.finished);
+    stage.classList.toggle('all', present > 0 && done === present && !state.finished && !state.lobby);
   }
 
   return { floor, update };

@@ -58,3 +58,17 @@ Write a small Python function and add it to the agent's tools list.
 Chat with it in the dev UI
 Start the web UI and send your agent its first message.
 $ adk web`;
+
+/** "2d 4h", "3h 10m" or "12m": time left until something starts. */
+export function countdown(ms: number): string {
+  const m = Math.max(0, Math.round(ms / 60000));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), min = m % 60;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${min}m` : `${min}m`;
+}
+
+/** A timestamp as a datetime-local input value, in the viewer's time zone. */
+export function toLocalInput(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}

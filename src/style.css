@@ -238,14 +238,23 @@ legend { font-weight: 800; font-size: 14px; margin-bottom: 6px; }
 }
 .setup { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; }
 
-/* Participant: My step / Classroom tabs */
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: light-dark(#e8ecf3, #141b2b); flex: none; }
-.seg button { min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--mut); font-size: 15px; }
-.seg button[aria-selected=true] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
-.seg button.alert::after { content: ""; width: 9px; height: 9px; margin-left: 8px; border-radius: 50%; background: var(--red); animation: throb .5s infinite alternate; }
-.view { display: flex; flex-direction: column; gap: 12px; }
-.undo { align-self: center; min-height: 44px; border: 1.5px dashed var(--line); background: none; color: var(--mut); font-size: 15px; }
+/* Participant: status, step and classroom on one page, actions pinned to the bottom */
+.room-scr { gap: 10px; padding-bottom: 0; }
+.status-row { display: flex; gap: 10px; align-items: center; }
+.status-row .av { width: 64px; flex: none; }
+.status-row .alert { flex: 1; font-size: 14px; }
+.room-scr .step { padding: 10px 12px; border-radius: 14px; }
+.room-scr .step h3 { font-size: 16px; margin-bottom: 2px; }
+.room-scr .step p { font-size: 14px; line-height: 1.4; margin-bottom: 6px; }
+.room-scr .step p:last-child, .room-scr .step p:has(+ code[hidden]) { margin-bottom: 0; }
+.room-scr .step code { font-size: 12px; padding: 6px 8px; }
+.actions { position: sticky; bottom: 0; z-index: 3; margin: auto -18px 0; padding: 10px 18px max(12px, env(safe-area-inset-bottom)); background: var(--pbg); border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.act-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.act-row button { min-height: 52px; border: 0; border-radius: 14px; font: 600 17px Fredoka, sans-serif; }
+.undo { justify-self: center; min-height: 36px; padding: 0 14px; border: 1.5px dashed var(--line); background: none; color: var(--mut); font-size: 14px; }
 .seat.me .nm { outline: 2.5px solid var(--blueD); outline-offset: 1px; }
+@container (max-width: 46px) { .seat .nm { display: none; } .seat.me .nm { display: block; font-size: 9px; padding: 0 4px; } }
+#pClass { color: var(--ink); }
 
 /* The classroom squeezed onto a phone */
 .mini-room .stage { border-radius: 16px; }
@@ -265,3 +274,16 @@ legend { font-weight: 800; font-size: 14px; margin-bottom: 6px; }
 .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 0; font-size: 13px; font-weight: 700; color: var(--mut); }
 .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
 .lg-g { background: var(--grnD); } .lg-y { background: var(--yel); } .lg-r { background: var(--redD); }
+
+/* Host lobby and home choices */
+.lobby { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: flex-end; }
+.lobby b { display: block; font-size: 16px; }
+.resched { display: flex; gap: 6px; align-items: center; }
+.resched label { font-size: 13px; color: var(--mut); }
+.resched input { width: auto; min-height: 40px; }
+.resched button { min-height: 40px; }
+.choice { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.choice legend { width: 100%; }
+.choice label { display: flex; align-items: center; gap: 6px; font-weight: 700; min-height: 32px; }
+.stack { display: grid; gap: 8px; }
+.mine li span { color: var(--mut); font-size: 14px; }

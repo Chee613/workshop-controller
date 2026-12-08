@@ -1,16 +1,35 @@
-import { createRoom, normalizeCode, SIZES } from '../room';
+import { createRoom, formatStart, normalizeCode, SIZES } from '../room';
 import { usingEmulators } from '../firebase';
 import { characterSVG, SPECIES_IDS } from '../characters';
 import { esc, go, parseSteps, q, SAMPLE_STEPS } from '../util';
 
 const HOSTED_KEY = 'workshop-room:hosted';
 
-function hostedRooms(): { code: string; title: string }[] {
+export type HostedRoom = { code: string; title: string; key?: string; startsAt?: number };
+
+export function hostedRooms(): HostedRoom[] {
   try {
     return JSON.parse(localStorage.getItem(HOSTED_KEY) ?? '[]');
   } catch {
     return [];
   }
+}
+
+/** Remembers a room this browser hosts, so it shows under "Rooms you host". */
+export function rememberHosted(room: HostedRoom): void {
+  try {
+    const old = hostedRooms().find((r) => r.code === room.code);
+    const rest = hostedRooms().filter((r) => r.code !== room.code);
+    localStorage.setItem(HOSTED_KEY, JSON.stringify([{ ...old, ...room }, ...rest].slice(0, 12)));
+  } catch { /* private mode */ }
+}
+
+/** Value for a datetime-local input: tomorrow at 9:00 in the viewer's time zone. */
+function defaultStart(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T09:00`;
 }
 
 export function homeView(root: HTMLElement): () => void {
@@ -38,14 +57,29 @@ export function homeView(root: HTMLElement): () => void {
         <input id="title" maxlength="80" value="Build your first AI agent">
         <label for="size">Classroom size</label>
         <select id="size">${SIZES.map((s) => `<option value="${s.id}"${s.id === '4x6' ? ' selected' : ''}>${s.label}</option>`).join('')}</select>
-        <label for="steps">Steps</label>
-        <textarea id="steps" rows="10" spellcheck="false">${esc(SAMPLE_STEPS)}</textarea>
-        <small>One step per block: a title line, a description, then an optional line starting with $ for a command.</small>
+        <fieldset class="choice"><legend>When</legend>
+          <label><input type="radio" name="when" value="now" checked> Open it now</label>
+          <label><input type="radio" name="when" value="later"> Schedule it</label>
+        </fieldset>
+        <div id="laterBox" class="stack" hidden>
+          <label for="startsAt">Starts at</label>
+          <input id="startsAt" type="datetime-local" value="${defaultStart()}">
+          <small>People can take a seat early. The room waits in a lobby until you press Start.</small>
+        </div>
+        <fieldset class="choice"><legend>Steps</legend>
+          <label><input type="radio" name="kind" value="written" checked> Write the steps</label>
+          <label><input type="radio" name="kind" value="none"> No written steps</label>
+        </fieldset>
+        <div id="stepsBox" class="stack">
+          <textarea id="steps" rows="9" spellcheck="false" aria-label="Steps">${esc(SAMPLE_STEPS)}</textarea>
+          <small>One step per block: a title line, a description, then an optional line starting with $ for a command.</small>
+        </div>
+        <small id="noStepsNote" hidden>You guide out loud. People tap I'm done after each step and you move the room on.</small>
         <p class="err" id="hostErr" aria-live="polite"></p>
         <button class="big primary" type="submit" id="hostBtn">Open the room</button>
       </form>
     </div>
-    ${rooms.length ? `<section class="card"><h2>Rooms you host</h2><ul class="mine">${rooms.map((r) => `<li><a href="/host/${esc(r.code)}">${esc(r.title)}</a><code>${esc(r.code)}</code></li>`).join('')}</ul></section>` : ''}
+    ${rooms.length ? `<section class="card"><h2>Rooms you host</h2><ul class="mine">${rooms.map((r) => `<li><a href="/host/${esc(r.code)}${r.key ? `?key=${esc(r.key)}` : ''}">${esc(r.title)}</a><span>${r.startsAt ? esc(formatStart(r.startsAt)) + ' · ' : ''}<code>${esc(r.code)}</code></span></li>`).join('')}</ul></section>` : ''}
     ${usingEmulators ? '<p class="devnote">Running on the local Firebase emulators. Rooms vanish when they stop.</p>' : ''}
   </main>`;
 
@@ -66,23 +100,42 @@ export function homeView(root: HTMLElement): () => void {
   });
 
   const hostForm = q<HTMLFormElement>(root, '#hostForm');
+  const radio = (name: string) => hostForm.querySelector<HTMLInputElement>(`input[name=${name}]:checked`)!.value;
+  hostForm.addEventListener('change', () => {
+    const later = radio('when') === 'later';
+    const written = radio('kind') === 'written';
+    q(root, '#laterBox').hidden = !later;
+    q(root, '#stepsBox').hidden = !written;
+    q(root, '#noStepsNote').hidden = written;
+    q(root, '#hostBtn').textContent = later ? 'Schedule the room' : 'Open the room';
+    q(root, '#hostErr').textContent = '';
+  });
+
   hostForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = q(root, '#hostErr');
     const title = q<HTMLInputElement>(root, '#title').value.trim();
-    const steps = parseSteps(q<HTMLTextAreaElement>(root, '#steps').value);
+    const written = radio('kind') === 'written';
+    const steps = written ? parseSteps(q<HTMLTextAreaElement>(root, '#steps').value) : [];
     const size = SIZES.find((s) => s.id === q<HTMLSelectElement>(root, '#size').value) ?? SIZES[1];
+    let startsAt: number | null = null;
+    if (radio('when') === 'later') {
+      startsAt = new Date(q<HTMLInputElement>(root, '#startsAt').value).getTime();
+      if (!Number.isFinite(startsAt)) return void (err.textContent = 'Pick a date and time.');
+      if (startsAt < Date.now()) return void (err.textContent = 'That time has passed. Pick a later one, or open it now.');
+    }
     if (!title) return void (err.textContent = 'Give the workshop a name.');
-    if (!steps.length) return void (err.textContent = 'Add at least one step.');
+    if (written && !steps.length) return void (err.textContent = 'Add at least one step, or choose No written steps.');
     const btn = q<HTMLButtonElement>(root, '#hostBtn');
+    const label = btn.textContent;
     btn.textContent = 'Opening…';
     try {
-      const code = await createRoom(title, size.rows, size.cols, steps);
-      localStorage.setItem(HOSTED_KEY, JSON.stringify([{ code, title }, ...hostedRooms()].slice(0, 8)));
+      const { code, key } = await createRoom(title, size.rows, size.cols, steps, startsAt);
+      rememberHosted({ code, title, key, ...(startsAt ? { startsAt } : {}) });
       go(`/host/${code}`);
     } catch (x) {
       err.textContent = x instanceof Error ? x.message : 'Could not open the room. Try again.';
-      btn.textContent = 'Open the room';
+      btn.textContent = label;
     }
   });
 

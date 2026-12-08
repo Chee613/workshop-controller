@@ -4,7 +4,7 @@ import {
   browserSessionPersistence,
   connectAuthEmulator,
   initializeAuth,
-  onAuthStateChanged,
+  signOut,
   signInAnonymously,
   type User
 } from 'firebase/auth';
@@ -69,19 +69,24 @@ export const serverNow = (): number => Date.now() + offset;
 
 let pending: Promise<User> | null = null;
 
-/** Resolves with the signed-in user, signing in anonymously the first time. */
+/**
+ * Resolves with the signed-in user, signing in anonymously the first time.
+ * A saved identity the server no longer accepts is dropped for a fresh one,
+ * so the page never hangs waiting on a dead session.
+ */
 export function signedIn(): Promise<User> {
-  pending ??= new Promise((resolve, reject) => {
-    let tried = false;
-    const off = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        off();
-        resolve(user);
-      } else if (!tried) {
-        tried = true;
-        signInAnonymously(auth).catch(reject);
+  pending ??= (async () => {
+    await auth.authStateReady();
+    const saved = auth.currentUser;
+    if (saved) {
+      try {
+        await saved.getIdToken();
+        return saved;
+      } catch {
+        await signOut(auth);
       }
-    });
-  });
+    }
+    return (await signInAnonymously(auth)).user;
+  })();
   return pending;
 }

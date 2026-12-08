@@ -14,8 +14,9 @@ import { SPECIES_IDS } from './characters';
 
 export type StatusKind = 'work' | 'help' | 'done';
 export type Step = { t: string; b: string; c?: string };
-export type Meta = { hostUid: string; title: string; rows: number; cols: number; createdAt: number };
-export type State = { step: number; stepStartedAt: number; finished?: boolean };
+export type Meta = { hostUid: string; title: string; rows: number; cols: number; createdAt: number; startsAt?: number };
+/** `lobby` is true for a scheduled room until the host starts it. */
+export type State = { step: number; stepStartedAt: number; finished?: boolean; lobby?: boolean };
 export type Person = { name: string; sp: string; seat: number; online?: boolean; joinedAt?: number; bot?: boolean };
 /** `k` ties a status to one run of a step (the step's start time), so old answers never leak into a new step. */
 export type Status = { s: StatusKind; k: number; at: number; claimedBy?: string; claimedAt?: number };
@@ -71,19 +72,78 @@ export function watchRoom(code: string, cb: (room: Room | null) => void): () => 
   return onValue(roomRef(code), (snap) => cb(snap.val()));
 }
 
-export async function createRoom(title: string, rows: number, cols: number, steps: Step[]): Promise<string> {
+export const hostLink = (code: string, key: string) => `${location.origin}/host/${code}?key=${key}`;
+
+function newHostKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(15));
+  return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('').toLowerCase() + 'k';
+}
+
+/**
+ * Opens a room. With `startsAt` it waits in a lobby until the host starts it.
+ * Steps are optional: without them the host just moves the room from step to step.
+ * Returns the room code and the private host key used in host links.
+ */
+export async function createRoom(
+  title: string,
+  rows: number,
+  cols: number,
+  steps: Step[],
+  startsAt: number | null
+): Promise<{ code: string; key: string }> {
   const user = await signedIn();
   for (let tries = 0; tries < 6; tries++) {
     const code = newCode();
     if ((await get(roomRef(code, 'meta'))).exists()) continue;
-    await update(roomRef(code), {
-      meta: { hostUid: user.uid, title, rows, cols, createdAt: serverTimestamp() },
-      steps,
-      state: { step: 0, stepStartedAt: serverTimestamp() }
+    const key = newHostKey();
+    await update(ref(db), {
+      [`rooms/${code}/meta`]: { hostUid: user.uid, title, rows, cols, createdAt: serverTimestamp(), ...(startsAt ? { startsAt } : {}) },
+      ...(steps.length ? { [`rooms/${code}/steps`]: steps } : {}),
+      [`rooms/${code}/state`]: { step: 0, stepStartedAt: serverTimestamp(), ...(startsAt ? { lobby: true } : {}) },
+      [`hostKeys/${code}`]: key
     });
-    return code;
+    return { code, key };
   }
   throw new Error('Could not find a free room code. Try again.');
+}
+
+/** Becomes a co-host of a room using the key from a host link. Fails on a wrong key. */
+export async function claimHost(code: string, key: string): Promise<void> {
+  const user = await signedIn();
+  await set(ref(db, `hostClaims/${code}/${user.uid}`), key);
+}
+
+/** Whether this user created the room or claimed it with a host link. */
+export async function isHostOf(code: string, room: Room): Promise<boolean> {
+  const user = await signedIn();
+  if (room.meta?.hostUid === user.uid) return true;
+  return (await get(ref(db, `hostClaims/${code}/${user.uid}`))).exists();
+}
+
+export const hasSteps = (room: Room) => (room.steps?.length ?? 0) > 0;
+
+/** "Step 3 of 5", or just "Step 3" when the room has no written steps. */
+export function stepLabel(room: Room): string {
+  const state = room.state!;
+  if (state.finished) return 'All steps finished';
+  if (state.lobby) return 'Not started yet';
+  return hasSteps(room) ? `Step ${state.step + 1} of ${room.steps!.length}` : `Step ${state.step + 1}`;
+}
+
+/** "Thu, 10 Dec, 9:00 AM" in the viewer's own time zone. */
+export const formatStart = (ms: number) =>
+  new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+export function startWorkshop(code: string): Promise<void> {
+  return goToStep(code, 0);
+}
+
+export function endWorkshop(code: string, room: Room): Promise<void> {
+  return set(roomRef(code, 'state'), { ...room.state!, lobby: null, finished: true });
+}
+
+export function setSchedule(code: string, startsAt: number): Promise<void> {
+  return set(roomRef(code, 'meta/startsAt'), startsAt);
 }
 
 /** Everyone in the room with their live status and mood. */
@@ -107,7 +167,8 @@ export function seated(room: Room): Seated[] {
   }
   const present = list.filter((x) => x.online);
   const frac = present.length ? present.filter((x) => x.s === 'done').length / present.length : 0;
-  for (const x of list) x.lv = mood(x, frac);
+  // Nobody gets impatient before the workshop has started.
+  if (!room.state?.lobby) for (const x of list) x.lv = mood(x, frac);
   return list;
 }
 
@@ -182,7 +243,8 @@ export async function finishStep(code: string, room: Room, skipped: boolean): Pr
     took: serverNow() - state.stepStartedAt,
     at: serverTimestamp()
   });
-  const last = state.step >= (room.steps?.length ?? 1) - 1;
+  // A room without written steps keeps going until the host ends it.
+  const last = hasSteps(room) && state.step >= room.steps!.length - 1;
   if (last) await set(roomRef(code, 'state'), { ...state, finished: true });
   else await goToStep(code, state.step + 1);
 }

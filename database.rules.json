@@ -1,41 +1,73 @@
 {
   "rules": {
+    "hostKeys": {
+      "$code": {
+        ".read": false,
+        ".write": "auth != null && !data.exists() && newData.parent().parent().child('rooms/' + $code + '/meta/hostUid').val() === auth.uid",
+        ".validate": "newData.isString() && newData.val().length >= 16"
+      }
+    },
+    "hostClaims": {
+      "$code": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.val() === root.child('hostKeys/' + $code).val()"
+        }
+      }
+    },
     "rooms": {
       "$code": {
         ".read": "auth != null",
         "meta": {
-          ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
+          ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()))",
           ".validate": "newData.hasChildren(['hostUid', 'title', 'rows', 'cols', 'createdAt'])",
-          "rows": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10" },
-          "cols": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 12" },
-          "title": { ".validate": "newData.isString() && newData.val().length <= 80" }
+          "hostUid": {
+            ".validate": "!data.exists() || newData.val() === data.val()"
+          },
+          "rows": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10"
+          },
+          "cols": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 12"
+          },
+          "title": {
+            ".validate": "newData.isString() && newData.val().length <= 80"
+          },
+          "startsAt": {
+            ".validate": "newData.isNumber()"
+          }
         },
         "steps": {
-          ".write": "auth != null && newData.parent().child('meta/hostUid').val() === auth.uid && (!data.parent().child('meta').exists() || data.parent().child('meta/hostUid').val() === auth.uid)"
+          ".write": "auth != null && ((root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()) || (!data.parent().child('meta').exists() && newData.parent().child('meta/hostUid').val() === auth.uid))"
         },
         "state": {
-          ".write": "auth != null && newData.parent().child('meta/hostUid').val() === auth.uid && (!data.parent().child('meta').exists() || data.parent().child('meta/hostUid').val() === auth.uid)",
+          ".write": "auth != null && ((root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()) || (!data.parent().child('meta').exists() && newData.parent().child('meta/hostUid').val() === auth.uid))",
           ".validate": "newData.hasChildren(['step', 'stepStartedAt'])"
         },
         "log": {
-          ".write": "auth != null && root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid"
+          ".write": "auth != null && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists())"
         },
         "seats": {
           "$seat": {
-            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()) || root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid)"
+            ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()) || (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()))"
           }
         },
         "people": {
           "$uid": {
-            ".write": "auth != null && (auth.uid === $uid || root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid)",
-            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" }
+            ".write": "auth != null && (auth.uid === $uid || (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()))",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+            }
           }
         },
         "status": {
           "$uid": {
-            ".write": "auth != null && (auth.uid === $uid || root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid)",
+            ".write": "auth != null && (auth.uid === $uid || (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()))",
             ".validate": "newData.hasChildren(['s', 'k', 'at']) || !newData.exists()",
-            "s": { ".validate": "newData.val() === 'work' || newData.val() === 'help' || newData.val() === 'done'" }
+            "s": {
+              ".validate": "newData.val() === 'work' || newData.val() === 'help' || newData.val() === 'done'"
+            }
           }
         }
       }

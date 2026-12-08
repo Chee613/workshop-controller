@@ -17,8 +17,16 @@ It's a PWA built with Vite and TypeScript (no framework) on Firebase Realtime Da
 | --- | --- |
 | `/` | Participants: type a room code and join. This is the page to share. |
 | `/r/CODE` | Participants: the join link and QR code go straight here. |
-| `/host` | Hosts: open or schedule a classroom, and see the rooms this browser hosts. |
+| `/host` | Hosts: open or schedule a classroom, and see the rooms this browser hosts. Locked behind the host access code. |
 | `/host/CODE` | Hosts: run a room. Controls only work for the creator or someone who opened a host link (`?key=…`). |
+
+### Host access code
+
+Only browsers that have entered the host access code can open classrooms; the database rules refuse anyone else. The code lives at `config/hostPasscode`, which nobody can read from the app.
+
+- Change it: `npx firebase database:set /config/hostPasscode new-code.json --project prod` (the file holds the code as a JSON string, e.g. `"gdg-abcd-efgh"`), or edit it in the Firebase console.
+- Lock everyone out again: delete `hosts` in the console. Each host then enters the current code once more.
+- Locally, `npm run dev` seeds the code `dev-host`.
 
 ## Run it locally
 

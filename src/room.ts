@@ -112,6 +112,21 @@ export async function createRoom(
   throw new Error('Could not find a free room code. Try again.');
 }
 
+/** Whether this browser has unlocked hosting with the host access code. */
+export async function isApprovedHost(): Promise<boolean> {
+  const user = await signedIn();
+  return (await get(ref(db, `hosts/${user.uid}`))).exists();
+}
+
+/**
+ * Unlocks hosting on this browser. The database only accepts the write when
+ * the code matches config/hostPasscode, which nobody can read.
+ */
+export async function unlockHosting(accessCode: string): Promise<void> {
+  const user = await signedIn();
+  await set(ref(db, `hosts/${user.uid}`), accessCode.trim());
+}
+
 /** Becomes a co-host of a room using the key from a host link. Fails on a wrong key. */
 export async function claimHost(code: string, key: string): Promise<void> {
   const user = await signedIn();

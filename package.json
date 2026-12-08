@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "firebase emulators:exec --only auth,database --project demo-workshop-room --ui \"vite --host\"",
+    "dev": "firebase emulators:exec --only auth,database --project demo-workshop-room --ui \"node scripts/seed-dev.mjs && vite --host\"",
     "dev:web": "vite --host",
     "emulators": "firebase emulators:start --only auth,database --project demo-workshop-room",
     "build": "tsc --noEmit && vite build",

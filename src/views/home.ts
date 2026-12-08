@@ -1,4 +1,4 @@
-import { createRoom, formatStart, normalizeCode } from '../room';
+import { createRoom, formatStart, isApprovedHost, normalizeCode, unlockHosting } from '../room';
 import { sizePickerHTML, wireSizePicker } from '../sizepicker';
 import { usingEmulators } from '../firebase';
 import { characterSVG, SPECIES_IDS } from '../characters';
@@ -64,7 +64,17 @@ export function homeView(root: HTMLElement, mode: 'join' | 'host'): () => void {
         <input id="code" class="code-input" maxlength="6" autocomplete="off" spellcheck="false" placeholder="4K7QX2">
         <p class="err" id="joinErr" aria-live="polite"></p>
         <button class="big primary" type="submit">Join</button>
-      </form>` : `<form class="card" id="hostForm" novalidate>
+      </form>` : `<form class="card" id="unlockForm" hidden novalidate>
+        <h2>Host access</h2>
+        <p class="muted">Only workshop hosts can open classrooms. Enter the host access code once on this device.</p>
+        <label for="hostCode">Host access code</label>
+        <input id="hostCode" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <p class="err" id="unlockErr" aria-live="polite"></p>
+        <button class="big primary" type="submit" id="unlockBtn">Unlock hosting</button>
+        ${import.meta.env.DEV ? '<small>Local emulator code: <code>dev-host</code></small>' : ''}
+      </form>
+      <p class="muted" id="checking">Checking host access…</p>
+      <form class="card" id="hostForm" hidden novalidate>
         <h2>New classroom</h2>
         <label for="title">Workshop name</label>
         <input id="title" maxlength="80" value="Build your first AI agent">
@@ -129,6 +139,30 @@ function wireJoin(root: HTMLElement): void {
 
 function wireHost(root: HTMLElement): void {
   const hostForm = q<HTMLFormElement>(root, '#hostForm');
+  const unlockForm = q<HTMLFormElement>(root, '#unlockForm');
+  const showForm = (approved: boolean) => {
+    q(root, '#checking').hidden = true;
+    unlockForm.hidden = approved;
+    hostForm.hidden = !approved;
+    if (!approved) q<HTMLInputElement>(root, '#hostCode').focus();
+  };
+  isApprovedHost().then(showForm, () => showForm(false));
+  q(root, '#hostCode').addEventListener('input', () => (q(root, '#unlockErr').textContent = ''));
+  unlockForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const accessCode = q<HTMLInputElement>(root, '#hostCode').value;
+    if (!accessCode.trim()) return void (q(root, '#unlockErr').textContent = 'Enter the host access code.');
+    const btn = q<HTMLButtonElement>(root, '#unlockBtn');
+    btn.textContent = 'Checking…';
+    try {
+      await unlockHosting(accessCode);
+      showForm(true);
+    } catch {
+      q(root, '#unlockErr').textContent = "That code isn't right. Ask the workshop organiser for it.";
+    }
+    btn.textContent = 'Unlock hosting';
+  });
+
   const sizePicker = wireSizePicker(root, 'hostSize', { rows: 4, cols: 6 });
   const radio = (name: string) => hostForm.querySelector<HTMLInputElement>(`input[name=${name}]:checked`)!.value;
   hostForm.addEventListener('change', () => {

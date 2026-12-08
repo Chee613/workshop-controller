@@ -1,5 +1,16 @@
 {
   "rules": {
+    "config": {
+      ".read": false,
+      ".write": false
+    },
+    "hosts": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.isString() && newData.val() === root.child('config/hostPasscode').val()"
+      }
+    },
     "hostKeys": {
       "$code": {
         ".read": false,
@@ -21,7 +32,7 @@
       "$code": {
         ".read": "auth != null",
         "meta": {
-          ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()))",
+          ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid && root.child('hosts/' + auth.uid).exists()) || (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()))",
           ".validate": "newData.hasChildren(['hostUid', 'title', 'rows', 'cols', 'createdAt'])",
           "hostUid": {
             ".validate": "!data.exists() || newData.val() === data.val()"

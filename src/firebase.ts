@@ -19,7 +19,7 @@ export const usingEmulators = !env.VITE_FIREBASE_API_KEY;
  * A production build with no Firebase keys has nothing to talk to:
  * the app shows a setup notice instead of failing quietly.
  */
-export const backendReady = !usingEmulators || import.meta.env.DEV;
+export const backendReady = (!usingEmulators && !!env.VITE_FIREBASE_DATABASE_URL) || import.meta.env.DEV;
 
 const config = usingEmulators
   ? {

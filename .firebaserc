@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "demo-workshop-room"
+    "default": "demo-workshop-room",
+    "prod": "workshop-controller-1c20d"
   }
 }

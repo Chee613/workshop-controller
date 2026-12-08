@@ -1,6 +1,6 @@
 import { characterSVG, EMPTY_SEAT_SVG } from './characters';
 import { serverNow } from './firebase';
-import { elapsed, hasSteps, stepLabel, type Room, type Seated, type StatusKind } from './room';
+import { elapsed, hasSteps, seatName, stepLabel, type Room, type Seated, type StatusKind } from './room';
 import { countdown, esc, fmt, q, setClass, text } from './util';
 
 const LABEL: Record<StatusKind, string> = { work: 'working', help: 'hand raised', done: 'done' };
@@ -21,14 +21,20 @@ export const STAGE_HTML = `
 export type Classroom = {
   floor: HTMLElement;
   update(room: Room, people: Seated[], sel?: string | null): void;
+  /** Outlines one empty seat (the one about to be moved to), or none. */
+  markSeat(seat: number | null): void;
 };
 
 /**
  * Draws and updates a classroom inside an element holding STAGE_HTML.
  * `interactive` makes seats buttons (host); otherwise they are read-only.
- * `meUid` marks the viewer's own seat.
+ * `meUid` marks the viewer's own seat. `emptySeats` makes empty seats tappable
+ * buttons (data-seat), for moving someone there.
  */
-export function createClassroom(holder: HTMLElement, opts: { interactive: boolean; meUid?: () => string }): Classroom {
+export function createClassroom(
+  holder: HTMLElement,
+  opts: { interactive: boolean; meUid?: () => string; emptySeats?: boolean }
+): Classroom {
   const stage = q(holder, '.stage');
   const floor = q(stage, '.floor');
   const seatEls = new Map<string, HTMLElement>();
@@ -54,7 +60,9 @@ export function createClassroom(holder: HTMLElement, opts: { interactive: boolea
         const x = bySeat.get(r * cols + c);
         html += x
           ? `<${tag} class="seat" data-uid="${esc(x.uid)}"${opts.interactive ? '' : ' role="img"'}>${characterSVG(x.p.sp)}<span class="nm">${x.uid === me ? 'You' : esc(x.p.name)}</span><span class="tm"></span></${tag}>`
-          : `<div class="seat empty" aria-hidden="true">${EMPTY_SEAT_SVG}</div>`;
+          : opts.emptySeats
+            ? `<button class="seat empty" data-seat="${r * cols + c}" aria-label="Empty seat, ${seatName(r * cols + c, cols)}">${EMPTY_SEAT_SVG}</button>`
+            : `<div class="seat empty" aria-hidden="true">${EMPTY_SEAT_SVG}</div>`;
       }
       html += '</div>';
     }
@@ -105,5 +113,10 @@ export function createClassroom(holder: HTMLElement, opts: { interactive: boolea
     stage.classList.toggle('all', present > 0 && done === present && !state.finished && !state.lobby);
   }
 
-  return { floor, update };
+  function markSeat(seat: number | null): void {
+    floor.querySelectorAll('.seat.empty.mark').forEach((el) => el.classList.remove('mark'));
+    if (seat !== null) floor.querySelector(`[data-seat="${seat}"]`)?.classList.add('mark');
+  }
+
+  return { floor, update, markSeat };
 }

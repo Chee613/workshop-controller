@@ -7,6 +7,7 @@ import {
   hasSteps,
   joinRoom,
   keepPresence,
+  moveSeat,
   removePerson,
   seatName,
   seated,
@@ -54,7 +55,9 @@ export function participantView(root: HTMLElement, code: string): () => void {
         </div>
         <article class="step" id="pStepCard"><h3 id="sTitle"></h3><p id="sBody"></p><code id="sCode"></code></article>
         <div class="mini-room" id="pRoom">${STAGE_HTML}</div>
+        <div class="movebar" id="moveBar" hidden><span id="moveTxt"></span><div><button class="primary" id="moveYes">Move here</button><button id="moveNo">Cancel</button></div></div>
         <p class="legend"><span><i class="lg-g"></i>Done</span><span><i class="lg-y"></i>Hand up</span><span><i class="lg-r"></i>Stuck a while</span><span id="pClass"></span></p>
+        <small class="center">Tap an empty seat to move there.</small>
         <button class="leave" id="leave">Leave room</button>
         <div class="actions" id="actions">
           <button class="undo" id="bUndo" hidden>Undo, I'm not finished yet</button>
@@ -83,7 +86,8 @@ export function participantView(root: HTMLElement, code: string): () => void {
   let lastStepKey = 0;
   let wakeLock: { release(): Promise<void> } | null = null;
   const phone = q(root, '#phone');
-  const classroom = createClassroom(q(root, '#pRoom'), { interactive: false, meUid: () => uid });
+  const classroom = createClassroom(q(root, '#pRoom'), { interactive: false, meUid: () => uid, emptySeats: true });
+  let moveTo: number | null = null;
   const show = (id: 'loading' | 'join' | 'roomV' | 'ended') => {
     for (const s of ['loading', 'join', 'roomV', 'ended']) q(root, '#' + s).hidden = s !== id;
   };
@@ -155,6 +159,9 @@ export function participantView(root: HTMLElement, code: string): () => void {
     const done = everyone.filter((x) => x.s === 'done').length;
     const hands = everyone.filter((x) => x.s === 'help');
     classroom.update(r, all);
+    // A seat picked to move to, unless someone else has taken it meanwhile.
+    if (moveTo !== null && r.seats?.[moveTo]) cancelMove();
+    classroom.markSeat(moveTo);
 
     if (state.stepStartedAt !== lastStepKey) {
       lastStepKey = state.stepStartedAt;
@@ -268,6 +275,28 @@ export function participantView(root: HTMLElement, code: string): () => void {
     const m = me();
     if (m && room && !room.state?.lobby) setStatus(code, room, uid, m.s === 'help' ? 'work' : 'help', m.s).catch(fail);
   });
+  // Changing seats: tap an empty seat, then confirm.
+  function cancelMove(): void {
+    moveTo = null;
+    q(root, '#moveBar').hidden = true;
+    classroom.markSeat(null);
+  }
+  classroom.floor.addEventListener('click', (e) => {
+    const seat = (e.target as Element).closest<HTMLElement>('[data-seat]');
+    if (!seat || !room?.meta || !me()) return;
+    moveTo = Number(seat.dataset.seat);
+    text(q(root, '#moveTxt'), `Move to ${seatName(moveTo, room.meta.cols)}?`);
+    q(root, '#moveBar').hidden = false;
+    classroom.markSeat(moveTo);
+  });
+  q(root, '#moveNo').addEventListener('click', cancelMove);
+  q(root, '#moveYes').addEventListener('click', () => {
+    if (moveTo === null || !room) return;
+    const to = moveTo;
+    cancelMove();
+    moveSeat(code, room, uid, to).catch(fail);
+  });
+
   q(root, '#leave').addEventListener('click', () => {
     const m = me();
     if (!m) return;

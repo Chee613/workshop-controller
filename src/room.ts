@@ -258,6 +258,19 @@ export async function finishStep(code: string, room: Room, skipped: boolean): Pr
   else await goToStep(code, state.step + 1);
 }
 
+/**
+ * Moves someone to an empty seat. The new seat is claimed first, in a
+ * transaction, so two people can't land on the same one.
+ */
+export async function moveSeat(code: string, room: Room, uid: string, to: number): Promise<void> {
+  const from = room.people?.[uid]?.seat;
+  if (from === undefined) throw new Error('That person is no longer in the room.');
+  if (from === to) return;
+  const res = await runTransaction(roomRef(code, `seats/${to}`), (cur) => (cur === null ? uid : undefined));
+  if (!res.committed) throw new Error('Someone just took that seat. Pick another.');
+  await update(roomRef(code), { [`people/${uid}/seat`]: to, [`seats/${from}`]: null });
+}
+
 export function removePerson(code: string, uid: string, seat: number): Promise<void> {
   return update(roomRef(code), { [`people/${uid}`]: null, [`status/${uid}`]: null, [`seats/${seat}`]: null });
 }

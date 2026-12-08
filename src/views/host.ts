@@ -20,6 +20,7 @@ import {
   goToStep,
   joinLink,
   outsideSize,
+  moveSeat,
   removePerson,
   renameRoom,
   resizeRoom,
@@ -93,7 +94,9 @@ export function hostView(root: HTMLElement, code: string): () => void {
   let queueSig = 'init';
   let inspSig = '';
   let logSig = 'init';
-  const classroom = createClassroom(q(root, '.main'), { interactive: true });
+  const classroom = createClassroom(q(root, '.main'), { interactive: true, emptySeats: true });
+  /** Someone the host is moving: the next empty seat tapped becomes theirs. */
+  let moving: string | null = null;
   const floor = classroom.floor;
   const msg = (t: string) => text(q(root, '#msg'), t);
   let hosting: boolean | null = null;
@@ -223,7 +226,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
       box.innerHTML = !x
         ? '<p class="muted">Tap a character in the classroom to check on them.</p>'
         : `<div class="insp">${avatar(x)}<div><b>${esc(x.p.name)}</b><small>${SPECIES[x.p.sp]?.n ?? ''} · ${seatName(x.p.seat, r.meta!.cols)}</small><small id="iT"></small></div></div>
-           <div class="acts">${x.s === 'done' ? '<button data-act="work">Not done</button>' : '<button data-act="done">Mark done</button>'}${x.s === 'help' ? '<button data-act="work">Lower hand</button>' : '<button data-act="help">Raise hand</button>'}<button class="danger-text" data-act="remove">Remove</button></div>`;
+           <div class="acts">${x.s === 'done' ? '<button data-act="work">Not done</button>' : '<button data-act="done">Mark done</button>'}${x.s === 'help' ? '<button data-act="work">Lower hand</button>' : '<button data-act="help">Raise hand</button>'}<button data-act="move">Move seat</button><button class="danger-text" data-act="remove">Remove</button></div>`;
     }
     const t = box.querySelector('#iT');
     if (x && t) text(t, `${x.online ? LABEL[x.s] : 'away'} · ${x.s === 'done' ? 'took ' + fmt(x.took) : fmt(elapsed(x.since))}`);
@@ -312,8 +315,21 @@ export function hostView(root: HTMLElement, code: string): () => void {
   });
 
   floor.addEventListener('click', (e) => {
+    const empty = (e.target as Element).closest<HTMLElement>('[data-seat]');
+    if (empty) {
+      if (!moving || !room) return msg('Select someone, then Move seat, to seat them here.');
+      if (!guard()) return;
+      const target = moving;
+      const who = room.people?.[target]?.name ?? 'They';
+      const to = Number(empty.dataset.seat);
+      moving = null;
+      moveSeat(code, room, target, to).then(() => msg(`${who} moved to ${seatName(to, room!.meta!.cols)}.`), failed);
+      return;
+    }
     const b = (e.target as Element).closest<HTMLElement>('[data-uid]');
     if (!b) return;
+    if (moving) msg('');
+    moving = null;
     sel = b.dataset.uid!;
     render();
   });
@@ -324,6 +340,10 @@ export function hostView(root: HTMLElement, code: string): () => void {
     const x = seated(room).find((p) => p.uid === sel);
     if (!x) return;
     const act = a.dataset.act!;
+    if (act === 'move') {
+      moving = x.uid;
+      return msg(`Tap an empty seat to move ${x.p.name}.`);
+    }
     if (act === 'remove') {
       sel = null;
       removePerson(code, x.uid, x.p.seat).catch(failed);

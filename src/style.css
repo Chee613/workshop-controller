@@ -324,3 +324,9 @@ button.seat.empty:hover { opacity: .75; }
 .mini-room .stage { overflow: visible; }
 .mini-room .wall { border-radius: 16px 16px 0 0; overflow: hidden; }
 .mini-room .floor { border-radius: 0 0 16px 16px; }
+
+/* Delete room (host) and Remove (home list) */
+.manage { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.manage small { flex: 1 1 240px; }
+.mine li span { display: inline-flex; gap: 10px; align-items: center; }
+.forget { min-height: 32px; color: var(--mut); }

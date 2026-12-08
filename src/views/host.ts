@@ -3,11 +3,12 @@ import { characterSVG, SPECIES } from '../characters';
 import { createClassroom, STAGE_HTML } from '../classroom';
 import { sizePickerHTML, wireSizePicker } from '../sizepicker';
 import { serverNow, signedIn } from '../firebase';
-import { hostedRooms, rememberHosted } from './home';
+import { forgetHosted, hostedRooms, rememberHosted } from './home';
 import {
   addTestPeople,
   claimHelp,
   claimHost,
+  deleteRoom,
   endWorkshop,
   formatStart,
   hasSteps,
@@ -32,7 +33,7 @@ import {
   type Seated,
   type StatusKind
 } from '../room';
-import { countdown, esc, fmt, q, setClass, text, toLocalInput } from '../util';
+import { countdown, esc, fmt, go, q, setClass, text, toLocalInput } from '../util';
 
 const LABEL: Record<StatusKind, string> = { work: 'working', help: 'hand raised', done: 'done' };
 
@@ -69,6 +70,10 @@ export function hostView(root: HTMLElement, code: string): () => void {
           <form class="resched" id="resched"><label for="newStart">Move to</label><input id="newStart" type="datetime-local"><button type="submit">Save</button></form>
           <button class="primary" id="start">Start workshop</button>
         </div>
+        <div class="manage" id="manage" hidden>
+          <small id="manageNote"></small>
+          <button class="danger-text" id="del">Delete room</button>
+        </div>
         <p class="msg" id="msg" aria-live="polite"></p>
       </div>
     </section>
@@ -89,6 +94,8 @@ export function hostView(root: HTMLElement, code: string): () => void {
   }
 
   let room: Room | null = null;
+  /** True once the first answer from the database arrives, even if the room is missing. */
+  let loaded = false;
   let uid = '';
   let sel: string | null = null;
   let queueSig = 'init';
@@ -123,6 +130,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
     uid = u.uid;
     unwatch = watchRoom(code, async (r) => {
       room = r;
+      loaded = true;
       if (hosting === null && r?.meta) {
         hosting = false;
         if (r.meta.hostUid !== uid && hostKey) await claimHost(code, hostKey).catch(() => msg("That host link didn't work. Ask the host for a fresh one."));
@@ -136,8 +144,8 @@ export function hostView(root: HTMLElement, code: string): () => void {
   const tick = setInterval(render, 500);
 
   function render(): void {
-    if (!room) return;
-    if (!room.meta || !room.state) {
+    if (!loaded) return;
+    if (!room?.meta || !room.state) {
       root.querySelector('.host')!.innerHTML = `<section class="card notfound"><h2>Room ${esc(code)} doesn't exist</h2><p class="muted">Check the code, or <a href="/">open a new room</a>.</p></section>`;
       return;
     }
@@ -183,6 +191,8 @@ export function hostView(root: HTMLElement, code: string): () => void {
     q(root, '#runActs').hidden = !!state.lobby || !!state.finished;
     q(root, '#end').hidden = hasSteps(r);
     q(root, '#copyHost').hidden = !(hosting && hostKey);
+    q(root, '#manage').hidden = !isHost() || !(state.finished || state.lobby);
+    text(q(root, '#manageNote'), state.finished ? "Workshop finished. Delete the room to clear everyone's seats, statuses and the step log." : 'Not happening after all? Delete the scheduled room.');
     if (state.lobby) {
       const startsAt = r.meta!.startsAt;
       text(q(root, '#lobbyWhen'), startsAt ? `Scheduled for ${formatStart(startsAt)}` : 'Waiting to start');
@@ -304,6 +314,31 @@ export function hostView(root: HTMLElement, code: string): () => void {
       closeRename();
       msg(`Renamed to ${title}.`);
     }, failed);
+  });
+
+  // Delete room asks twice: it removes everything for good.
+  let delArmed = 0;
+  q(root, '#del').addEventListener('click', () => {
+    if (!room || !guard()) return;
+    const b = q(root, '#del');
+    if (Date.now() - delArmed > 4000) {
+      delArmed = Date.now();
+      b.textContent = 'Tap again to delete for good';
+      setTimeout(() => (b.textContent = 'Delete room'), 4000);
+      return;
+    }
+    unwatch();
+    deleteRoom(code).then(() => {
+      forgetHosted(code);
+      go('/');
+    }, (e) => {
+      failed(e);
+      unwatch = watchRoom(code, (r) => {
+        room = r;
+      loaded = true;
+        render();
+      });
+    });
   });
 
   q(root, '#copyHost').addEventListener('click', () => {

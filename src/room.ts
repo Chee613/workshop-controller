@@ -271,6 +271,19 @@ export async function moveSeat(code: string, room: Room, uid: string, to: number
   await update(roomRef(code), { [`people/${uid}/seat`]: to, [`seats/${from}`]: null });
 }
 
+/**
+ * Deletes a room for good: its seats, statuses and step log, plus the key
+ * behind its host links. One atomic write, allowed only for hosts.
+ */
+export function deleteRoom(code: string): Promise<void> {
+  const parts = ['meta', 'steps', 'state', 'log', 'seats', 'people', 'status'];
+  return update(ref(db), {
+    ...Object.fromEntries(parts.map((p) => [`rooms/${code}/${p}`, null])),
+    [`hostKeys/${code}`]: null,
+    [`hostClaims/${code}`]: null
+  });
+}
+
 export function removePerson(code: string, uid: string, seat: number): Promise<void> {
   return update(roomRef(code), { [`people/${uid}`]: null, [`status/${uid}`]: null, [`seats/${seat}`]: null });
 }

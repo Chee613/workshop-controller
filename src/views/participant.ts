@@ -77,6 +77,8 @@ export function participantView(root: HTMLElement, code: string): () => void {
   </main>`;
 
   let room: Room | null = null;
+  /** True once the first answer from the database arrives, even if the room is missing. */
+  let loaded = false;
   let uid = '';
   let wasSeated = false;
   let stopPresence: (() => void) | null = null;
@@ -97,6 +99,7 @@ export function participantView(root: HTMLElement, code: string): () => void {
     uid = u.uid;
     unwatch = watchRoom(code, (r) => {
       room = r;
+      loaded = true;
       render();
     });
   });
@@ -111,8 +114,8 @@ export function participantView(root: HTMLElement, code: string): () => void {
   }
 
   function render(): void {
-    if (!room || !uid) return;
-    if (!room.meta || !room.state) {
+    if (!loaded || !uid) return;
+    if (!room?.meta || !room.state) {
       show('loading');
       q(root, '#loading').innerHTML = `<h1>Room not found</h1><p class="muted">There's no room with the code ${esc(code)}. Check the screen at the front.</p><a class="big primary btn" href="/">Try another code</a>`;
       return;

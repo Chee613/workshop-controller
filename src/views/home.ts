@@ -25,6 +25,13 @@ export function rememberHosted(room: HostedRoom): void {
   } catch { /* private mode */ }
 }
 
+/** Drops a room from "Rooms you host" (this browser only). */
+export function forgetHosted(code: string): void {
+  try {
+    localStorage.setItem(HOSTED_KEY, JSON.stringify(hostedRooms().filter((r) => r.code !== code)));
+  } catch { /* private mode */ }
+}
+
 /** Value for a datetime-local input: tomorrow at 9:00 in the viewer's time zone. */
 function defaultStart(): string {
   const d = new Date();
@@ -79,9 +86,18 @@ export function homeView(root: HTMLElement): () => void {
         <button class="big primary" type="submit" id="hostBtn">Open the room</button>
       </form>
     </div>
-    ${rooms.length ? `<section class="card"><h2>Rooms you host</h2><ul class="mine">${rooms.map((r) => `<li><a href="/host/${esc(r.code)}${r.key ? `?key=${esc(r.key)}` : ''}">${esc(r.title)}</a><span>${r.startsAt ? esc(formatStart(r.startsAt)) + ' · ' : ''}<code>${esc(r.code)}</code></span></li>`).join('')}</ul></section>` : ''}
+    ${rooms.length ? `<section class="card"><h2>Rooms you host</h2><ul class="mine">${rooms.map((r) => `<li><a href="/host/${esc(r.code)}${r.key ? `?key=${esc(r.key)}` : ''}">${esc(r.title)}</a><span>${r.startsAt ? esc(formatStart(r.startsAt)) + ' · ' : ''}<code>${esc(r.code)}</code><button class="link forget" data-forget="${esc(r.code)}" aria-label="Remove ${esc(r.title)} from this list">Remove</button></span></li>`).join('')}</ul></section>` : ''}
     ${usingEmulators ? '<p class="devnote">Running on the local Firebase emulators. Rooms vanish when they stop.</p>' : ''}
   </main>`;
+
+  // Removing from the list keeps the room itself; delete it from its host page.
+  root.querySelector('.mine')?.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-forget]');
+    if (!b) return;
+    forgetHosted(b.dataset.forget!);
+    b.closest('li')?.remove();
+    if (!root.querySelector('.mine li')) root.querySelector('.mine')?.closest('section')?.remove();
+  });
 
   const joinForm = q<HTMLFormElement>(root, '#joinForm');
   const codeIn = q<HTMLInputElement>(root, '#code');

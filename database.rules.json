@@ -3,7 +3,7 @@
     "hostKeys": {
       "$code": {
         ".read": false,
-        ".write": "auth != null && !data.exists() && newData.parent().parent().child('rooms/' + $code + '/meta/hostUid').val() === auth.uid",
+        ".write": "auth != null && ((!data.exists() && newData.parent().parent().child('rooms/' + $code + '/meta/hostUid').val() === auth.uid) || (!newData.exists() && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists())))",
         ".validate": "newData.isString() && newData.val().length >= 16"
       }
     },
@@ -13,7 +13,8 @@
           ".read": "auth != null && auth.uid === $uid",
           ".write": "auth != null && auth.uid === $uid",
           ".validate": "newData.val() === root.child('hostKeys/' + $code).val()"
-        }
+        },
+        ".write": "auth != null && !newData.exists() && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists())"
       }
     },
     "rooms": {
@@ -49,11 +50,13 @@
           ".write": "auth != null && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists())"
         },
         "seats": {
+          ".write": "auth != null && !newData.exists() && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists())",
           "$seat": {
             ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()) || (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()))"
           }
         },
         "people": {
+          ".write": "auth != null && !newData.exists() && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists())",
           "$uid": {
             ".write": "auth != null && (auth.uid === $uid || (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()))",
             "name": {
@@ -62,6 +65,7 @@
           }
         },
         "status": {
+          ".write": "auth != null && !newData.exists() && (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists())",
           "$uid": {
             ".write": "auth != null && (auth.uid === $uid || (root.child('rooms/' + $code + '/meta/hostUid').val() === auth.uid || root.child('hostClaims/' + $code + '/' + auth.uid).exists()))",
             ".validate": "newData.hasChildren(['s', 'k', 'at']) || !newData.exists()",

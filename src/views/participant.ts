@@ -1,5 +1,6 @@
 import { characterSVG, SPECIES, SPECIES_IDS } from '../characters';
 import { createClassroom, STAGE_HTML } from '../classroom';
+import { say, selfQuip, takenQuip } from '../quips';
 import { serverNow, signedIn } from '../firebase';
 import {
   elapsed,
@@ -55,7 +56,6 @@ export function participantView(root: HTMLElement, code: string): () => void {
         </div>
         <article class="step" id="pStepCard"><h3 id="sTitle"></h3><p id="sBody"></p><code id="sCode"></code></article>
         <div class="mini-room" id="pRoom">${STAGE_HTML}</div>
-        <div class="movebar" id="moveBar" hidden><span id="moveTxt"></span><div><button class="primary" id="moveYes">Move here</button><button id="moveNo">Cancel</button></div></div>
         <p class="legend"><span><i class="lg-g"></i>Done</span><span><i class="lg-y"></i>Hand up</span><span><i class="lg-r"></i>Stuck a while</span><span id="pClass"></span></p>
         <small class="center">Tap an empty seat to move there.</small>
         <button class="leave" id="leave">Leave room</button>
@@ -87,7 +87,7 @@ export function participantView(root: HTMLElement, code: string): () => void {
   let wakeLock: { release(): Promise<void> } | null = null;
   const phone = q(root, '#phone');
   const classroom = createClassroom(q(root, '#pRoom'), { interactive: false, meUid: () => uid, emptySeats: true });
-  let moveTo: number | null = null;
+  let moving = false;
   const show = (id: 'loading' | 'join' | 'roomV' | 'ended') => {
     for (const s of ['loading', 'join', 'roomV', 'ended']) q(root, '#' + s).hidden = s !== id;
   };
@@ -159,9 +159,6 @@ export function participantView(root: HTMLElement, code: string): () => void {
     const done = everyone.filter((x) => x.s === 'done').length;
     const hands = everyone.filter((x) => x.s === 'help');
     classroom.update(r, all);
-    // A seat picked to move to, unless someone else has taken it meanwhile.
-    if (moveTo !== null && r.seats?.[moveTo]) cancelMove();
-    classroom.markSeat(moveTo);
 
     if (state.stepStartedAt !== lastStepKey) {
       lastStepKey = state.stepStartedAt;
@@ -275,26 +272,24 @@ export function participantView(root: HTMLElement, code: string): () => void {
     const m = me();
     if (m && room && !room.state?.lobby) setStatus(code, room, uid, m.s === 'help' ? 'work' : 'help', m.s).catch(fail);
   });
-  // Changing seats: tap an empty seat, then confirm.
-  function cancelMove(): void {
-    moveTo = null;
-    q(root, '#moveBar').hidden = true;
-    classroom.markSeat(null);
-  }
+  // Changing seats: tap an empty seat to move straight there. Tap someone
+  // else and they complain; tap yourself and you get a wave.
   classroom.floor.addEventListener('click', (e) => {
-    const seat = (e.target as Element).closest<HTMLElement>('[data-seat]');
-    if (!seat || !room?.meta || !me()) return;
-    moveTo = Number(seat.dataset.seat);
-    text(q(root, '#moveTxt'), `Move to ${seatName(moveTo, room.meta.cols)}?`);
-    q(root, '#moveBar').hidden = false;
-    classroom.markSeat(moveTo);
-  });
-  q(root, '#moveNo').addEventListener('click', cancelMove);
-  q(root, '#moveYes').addEventListener('click', () => {
-    if (moveTo === null || !room) return;
-    const to = moveTo;
-    cancelMove();
-    moveSeat(code, room, uid, to).catch(fail);
+    const t = e.target as Element;
+    const person = t.closest<HTMLElement>('[data-uid]');
+    if (person) return say(person, person.dataset.uid === uid ? selfQuip() : takenQuip(), q(root, '#pRoom'));
+    const seat = t.closest<HTMLElement>('[data-seat]');
+    if (!seat || !room?.meta || !me() || moving) return;
+    moving = true;
+    moveSeat(code, room, uid, Number(seat.dataset.seat))
+      .catch((x) => {
+        // Someone beat us to it: let them say so.
+        const taker = room?.seats?.[Number(seat.dataset.seat)];
+        const el = taker ? classroom.floor.querySelector<HTMLElement>(`[data-uid="${CSS.escape(taker)}"]`) : null;
+        if (el) say(el, takenQuip(), q(root, '#pRoom'));
+        else fail(x);
+      })
+      .finally(() => (moving = false));
   });
 
   q(root, '#leave').addEventListener('click', () => {

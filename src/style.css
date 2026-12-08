@@ -311,3 +311,16 @@ button.seat.empty:hover { opacity: .75; }
 .movebar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 12px; background: light-dark(#e3edfd, #1c2a4a); font-size: 14px; font-weight: 800; }
 .movebar div { display: flex; gap: 6px; }
 .movebar button { min-height: 38px; padding: 0 12px; font-size: 14px; }
+
+/* Speech bubbles when someone taps a taken seat */
+.say { position: absolute; bottom: calc(100% - 14px); left: 50%; z-index: 5; transform: translateX(-50%); max-width: 180px; width: max-content; padding: 5px 9px; border-radius: 12px; background: #fff; color: #1d2433; border: 2px solid #1d2433; font: 600 12px/1.25 Fredoka, sans-serif; text-align: center; pointer-events: none; animation: sayIn .25s ease-out both; }
+.say::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -6px; border: 6px solid transparent; border-top-color: #1d2433; }
+.say.say-l { left: 0; transform: none; } .say.say-l::after { left: 18px; }
+.say.say-r { left: auto; right: 0; transform: none; } .say.say-r::after { left: auto; right: 12px; }
+@keyframes sayIn { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+.poked .char { animation: poke .45s ease-out; }
+@keyframes poke { 20% { transform: translateY(-8px) rotate(-6deg); } 45% { transform: translateY(0) rotate(5deg); } 70% { transform: rotate(-3deg); } }
+.mini-room .seat[data-uid] { cursor: pointer; }
+.mini-room .stage { overflow: visible; }
+.mini-room .wall { border-radius: 16px 16px 0 0; overflow: hidden; }
+.mini-room .floor { border-radius: 0 0 16px 16px; }

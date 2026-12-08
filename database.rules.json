@@ -26,10 +26,10 @@
             ".validate": "!data.exists() || newData.val() === data.val()"
           },
           "rows": {
-            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10"
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20"
           },
           "cols": {
-            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 12"
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 16"
           },
           "title": {
             ".validate": "newData.isString() && newData.val().length <= 80"

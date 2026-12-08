@@ -1,6 +1,7 @@
 import qrcode from 'qrcode-generator';
 import { characterSVG, SPECIES } from '../characters';
 import { createClassroom, STAGE_HTML } from '../classroom';
+import { sizePickerHTML, wireSizePicker } from '../sizepicker';
 import { serverNow, signedIn } from '../firebase';
 import { hostedRooms, rememberHosted } from './home';
 import {
@@ -24,7 +25,6 @@ import {
   seatName,
   seated,
   setStatus,
-  SIZES,
   watchRoom,
   type Room,
   type Seated,
@@ -41,7 +41,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
     <div class="room"><div class="qr" id="qr" role="img" aria-label="QR code for the join link"></div>
       <div><small>Room code</small><div class="code">${esc(code)}</div><button class="link" id="copy">Copy join link</button> <button class="link" id="copyHost" hidden>Copy host link</button></div></div>
     <div class="ctrls">
-      <label>Classroom size<select id="size">${SIZES.map((s) => `<option value="${s.id}">${s.label}</option>`).join('')}</select></label>
+      ${sizePickerHTML('size')}
       ${import.meta.env.DEV ? '<button id="bots">Add 6 test people</button>' : ''}
     </div>
   </header>
@@ -143,7 +143,10 @@ export function hostView(root: HTMLElement, code: string): () => void {
     classroom.update(r, people, sel);
     text(q(root, '#title'), r.meta!.title);
     document.title = `${r.meta!.title} · host`;
-    q<HTMLSelectElement>(root, '#size').value = `${r.meta!.rows}x${r.meta!.cols}`;
+    // Follow size changes made elsewhere, unless the host is typing a custom size.
+    const sizeNow = `${r.meta!.rows}x${r.meta!.cols}`;
+    if (sizeNow !== shownSize && !sizePicker.isCustom()) sizePicker.set({ rows: r.meta!.rows, cols: r.meta!.cols });
+    shownSize = sizeNow;
 
     let g = 0, y = 0, w = 0, away = 0;
     for (const x of people) {
@@ -358,16 +361,23 @@ export function hostView(root: HTMLElement, code: string): () => void {
     else msg('Press and hold for a second to force skip.');
   });
 
-  q<HTMLSelectElement>(root, '#size').addEventListener('change', (e) => {
+  function applySize(size: { rows: number; cols: number } | string): void {
     if (!room || !guard()) return;
-    const size = SIZES.find((s) => s.id === (e.target as HTMLSelectElement).value)!;
+    if (typeof size === 'string') return msg(size);
+    if (size.rows === room.meta!.rows && size.cols === room.meta!.cols) return msg('The classroom is already that size.');
     const tooFar = outsideSize(room, size.rows, size.cols);
     if (tooFar) {
-      (e.target as HTMLSelectElement).value = `${room.meta!.rows}x${room.meta!.cols}`;
+      sizePicker.set({ rows: room.meta!.rows, cols: room.meta!.cols });
       return msg(`${tooFar.p.name} sits outside that size. Pick a bigger room, or remove people from the back first.`);
     }
-    resizeRoom(code, room, size.rows, size.cols).catch(failed);
-  });
+    resizeRoom(code, room, size.rows, size.cols).then(() => msg(`Classroom resized to ${size.rows * size.cols} seats.`), failed);
+  }
+  const sizePicker = wireSizePicker(root, 'size', { rows: 4, cols: 6 }, applySize);
+  let shownSize = '';
+  const applyBtn = document.createElement('button');
+  applyBtn.textContent = 'Apply';
+  applyBtn.addEventListener('click', () => applySize(sizePicker.value()));
+  q(root, '#size .sp-slot').append(applyBtn);
 
   q(root, '#copy').addEventListener('click', () => {
     navigator.clipboard.writeText(joinLink(code)).then(

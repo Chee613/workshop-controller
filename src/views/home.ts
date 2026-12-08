@@ -1,4 +1,5 @@
-import { createRoom, formatStart, normalizeCode, SIZES } from '../room';
+import { createRoom, formatStart, normalizeCode } from '../room';
+import { sizePickerHTML, wireSizePicker } from '../sizepicker';
 import { usingEmulators } from '../firebase';
 import { characterSVG, SPECIES_IDS } from '../characters';
 import { esc, go, parseSteps, q, SAMPLE_STEPS } from '../util';
@@ -55,8 +56,7 @@ export function homeView(root: HTMLElement): () => void {
         <h2>Host a workshop</h2>
         <label for="title">Workshop name</label>
         <input id="title" maxlength="80" value="Build your first AI agent">
-        <label for="size">Classroom size</label>
-        <select id="size">${SIZES.map((s) => `<option value="${s.id}"${s.id === '4x6' ? ' selected' : ''}>${s.label}</option>`).join('')}</select>
+        ${sizePickerHTML('hostSize')}
         <fieldset class="choice"><legend>When</legend>
           <label><input type="radio" name="when" value="now" checked> Open it now</label>
           <label><input type="radio" name="when" value="later"> Schedule it</label>
@@ -100,6 +100,7 @@ export function homeView(root: HTMLElement): () => void {
   });
 
   const hostForm = q<HTMLFormElement>(root, '#hostForm');
+  const sizePicker = wireSizePicker(root, 'hostSize', { rows: 4, cols: 6 });
   const radio = (name: string) => hostForm.querySelector<HTMLInputElement>(`input[name=${name}]:checked`)!.value;
   hostForm.addEventListener('change', () => {
     const later = radio('when') === 'later';
@@ -117,7 +118,8 @@ export function homeView(root: HTMLElement): () => void {
     const title = q<HTMLInputElement>(root, '#title').value.trim();
     const written = radio('kind') === 'written';
     const steps = written ? parseSteps(q<HTMLTextAreaElement>(root, '#steps').value) : [];
-    const size = SIZES.find((s) => s.id === q<HTMLSelectElement>(root, '#size').value) ?? SIZES[1];
+    const size = sizePicker.value();
+    if (typeof size === 'string') return void (err.textContent = size);
     let startsAt: number | null = null;
     if (radio('when') === 'later') {
       startsAt = new Date(q<HTMLInputElement>(root, '#startsAt').value).getTime();

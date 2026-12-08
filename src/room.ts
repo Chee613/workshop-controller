@@ -47,8 +47,13 @@ export const SIZES = [
   { id: '3x4', label: 'Small · 12 seats', rows: 3, cols: 4 },
   { id: '4x6', label: 'Medium · 24 seats', rows: 4, cols: 6 },
   { id: '5x8', label: 'Large · 40 seats', rows: 5, cols: 8 },
-  { id: '6x10', label: 'Hall · 60 seats', rows: 6, cols: 10 }
+  { id: '6x10', label: 'Hall · 60 seats', rows: 6, cols: 10 },
+  { id: '10x12', label: 'Auditorium · 120 seats', rows: 10, cols: 12 }
 ];
+
+/** Largest custom classroom: 20 rows of 16 seats (320 people). Also enforced in database.rules.json. */
+export const MAX_ROWS = 20;
+export const MAX_COLS = 16;
 
 /** Minutes on a step before a character gets annoyed, frustrated, then melts down. */
 const WORK_LEVELS = [5, 9, 13];

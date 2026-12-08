@@ -8,3 +8,4 @@ dev-dist
 firebase-debug.log*
 database-debug.log*
 ui-debug.log*
+.vercel

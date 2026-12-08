@@ -15,6 +15,12 @@ const env = import.meta.env;
 /** No API key configured means we talk to the local emulators (npm run dev). */
 export const usingEmulators = !env.VITE_FIREBASE_API_KEY;
 
+/**
+ * A production build with no Firebase keys has nothing to talk to:
+ * the app shows a setup notice instead of failing quietly.
+ */
+export const backendReady = !usingEmulators || import.meta.env.DEV;
+
 const config = usingEmulators
   ? {
       apiKey: 'demo-key',
@@ -44,7 +50,7 @@ export const auth = initializeAuth(app, {
 });
 export const db = getDatabase(app);
 
-if (usingEmulators) {
+if (usingEmulators && backendReady) {
   // location.hostname lets a phone on the same Wi-Fi reach the laptop's emulators.
   const host = location.hostname;
   connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
@@ -52,9 +58,11 @@ if (usingEmulators) {
 }
 
 let offset = 0;
-onValue(ref(db, '.info/serverTimeOffset'), (s) => {
-  offset = Number(s.val()) || 0;
-});
+if (backendReady) {
+  onValue(ref(db, '.info/serverTimeOffset'), (s) => {
+    offset = Number(s.val()) || 0;
+  });
+}
 
 /** Current time on the database server, so every device agrees on step timers. */
 export const serverNow = (): number => Date.now() + offset;

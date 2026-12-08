@@ -28,14 +28,24 @@ This starts the Firebase Auth and Database emulators, then Vite at http://localh
 | See the moods change without waiting | Add `?warp=60` to any URL (dev only) to run the clock 60 times faster. |
 | Try real phones | Phones on the same Wi-Fi can open `http://<your-laptop-ip>:5173/r/CODE`. The emulators listen on all interfaces. |
 
-## Deploy to Firebase
+## Deploy
+
+The site is hosted on **Vercel** (`vercel.json`), and the live data lives in **Firebase**. Until the Firebase keys are set, the deployed site shows a setup notice.
+
+### 1. Set up Firebase (once)
 
 1. Create a Firebase project. Add a web app and copy its config.
-2. In **Authentication**, enable the **Anonymous** provider.
+2. In **Authentication**, enable the **Anonymous** provider. Under **Settings › Authorized domains**, add your Vercel domain.
 3. Create a **Realtime Database**.
-4. Copy `.env.example` to `.env` and fill in the values.
-5. `npx firebase login`, then `npx firebase use --add` and pick your project.
-6. `npm run deploy` builds the app and deploys Hosting and the database rules.
+4. `npx firebase login`, then `npx firebase use --add` and pick your project.
+5. `npx firebase deploy --only database` publishes `database.rules.json`.
+
+### 2. Connect Vercel
+
+1. In the Vercel project, open **Settings › Environment Variables** and add `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_DATABASE_URL`, `VITE_FIREBASE_PROJECT_ID` and `VITE_FIREBASE_APP_ID`.
+2. Redeploy. Every push to `main` deploys again on its own.
+
+For local work against the real project, copy `.env.example` to `.env` and fill in the same values. Firebase Hosting also still works: `npm run deploy`.
 
 ## How it works
 

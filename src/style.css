@@ -296,3 +296,10 @@ legend { font-weight: 800; font-size: 14px; margin-bottom: 6px; }
 .sp-custom input { width: 92px; }
 .sp-custom > span[aria-hidden] { padding-bottom: 10px; color: var(--mut); }
 .sp-total { padding-bottom: 10px; font-size: 14px; }
+
+/* Rename the workshop from the host header */
+.title-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.rename { display: flex; gap: 6px; align-items: center; }
+.rename input { width: min(320px, 60vw); min-height: 40px; font: 600 18px Fredoka, sans-serif; }
+.rename button { min-height: 40px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

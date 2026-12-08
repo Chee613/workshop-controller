@@ -21,6 +21,7 @@ import {
   joinLink,
   outsideSize,
   removePerson,
+  renameRoom,
   resizeRoom,
   seatName,
   seated,
@@ -37,7 +38,9 @@ const LABEL: Record<StatusKind, string> = { work: 'working', help: 'hand raised'
 export function hostView(root: HTMLElement, code: string): () => void {
   root.innerHTML = `
   <header class="top">
-    <div class="brand"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><h1 id="title">Workshop Room</h1><small>Host view</small></div></div>
+    <div class="brand"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><div class="title-row"><h1 id="title">Workshop Room</h1><button class="link" id="rename" hidden>Rename</button></div>
+      <form class="rename" id="renameForm" hidden><label for="newTitle" class="sr-only">Workshop name</label><input id="newTitle" maxlength="80" autocomplete="off"><button type="submit" class="primary">Save</button><button type="button" id="renameCancel">Cancel</button></form>
+      <small>Host view</small></div></div>
     <div class="room"><div class="qr" id="qr" role="img" aria-label="QR code for the join link"></div>
       <div><small>Room code</small><div class="code">${esc(code)}</div><button class="link" id="copy">Copy join link</button> <button class="link" id="copyHost" hidden>Copy host link</button></div></div>
     <div class="ctrls">
@@ -142,6 +145,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
     const people = seated(r);
     classroom.update(r, people, sel);
     text(q(root, '#title'), r.meta!.title);
+    q(root, '#rename').hidden = !isHost() || !q(root, '#renameForm').hidden;
     document.title = `${r.meta!.title} · host`;
     // Follow size changes made elsewhere, unless the host is typing a custom size.
     const sizeNow = `${r.meta!.rows}x${r.meta!.cols}`;
@@ -263,6 +267,40 @@ export function hostView(root: HTMLElement, code: string): () => void {
       return;
     }
     endWorkshop(code, room).then(() => msg('Workshop ended.'), failed);
+  });
+
+  // Rename: swaps the title for an inline field. Everyone in the room sees the new name at once.
+  const renameForm = q<HTMLFormElement>(root, '#renameForm');
+  const titleInput = q<HTMLInputElement>(root, '#newTitle');
+  const closeRename = () => {
+    renameForm.hidden = true;
+    q(root, '#title').hidden = false;
+    q(root, '#rename').hidden = !isHost();
+  };
+  q(root, '#rename').addEventListener('click', () => {
+    if (!room?.meta || !guard()) return;
+    titleInput.value = room.meta.title;
+    renameForm.hidden = false;
+    q(root, '#title').hidden = true;
+    q(root, '#rename').hidden = true;
+    titleInput.focus();
+    titleInput.select();
+  });
+  q(root, '#renameCancel').addEventListener('click', closeRename);
+  titleInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeRename();
+  });
+  renameForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!room?.meta || !guard()) return;
+    const title = titleInput.value.trim();
+    if (!title) return msg('Give the workshop a name.');
+    if (title === room.meta.title) return closeRename();
+    renameRoom(code, title).then(() => {
+      rememberHosted({ code, title });
+      closeRename();
+      msg(`Renamed to ${title}.`);
+    }, failed);
   });
 
   q(root, '#copyHost').addEventListener('click', () => {

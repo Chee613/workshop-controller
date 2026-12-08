@@ -147,6 +147,10 @@ export function endWorkshop(code: string, room: Room): Promise<void> {
   return set(roomRef(code, 'state'), { ...room.state!, lobby: null, finished: true });
 }
 
+export function renameRoom(code: string, title: string): Promise<void> {
+  return set(roomRef(code, 'meta/title'), title.slice(0, 80));
+}
+
 export function setSchedule(code: string, startsAt: number): Promise<void> {
   return set(roomRef(code, 'meta/startsAt'), startsAt);
 }

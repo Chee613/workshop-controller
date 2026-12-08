@@ -344,6 +344,10 @@ dialog.share::backdrop { background: rgba(8, 12, 22, .6); }
 .share-head h2 { font-size: 22px; }
 .share-in label small { display: inline; margin-left: 6px; font-weight: 600; }
 .share-in textarea { font: 15px/1.5 Nunito, system-ui, sans-serif; }
-.share-btns { display: flex; flex-wrap: wrap; gap: 8px; }
-.btn.wa { background: #25d366; border-color: #25d366; color: #073b1c; }
-.btn.tg { background: #1478b4; border-color: #1478b4; color: #fff; }
+.share-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.share-btns .ico { display: inline-grid; place-items: center; width: 52px; height: 52px; min-height: 0; padding: 0; border-radius: 50%; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; transition: transform .12s ease; }
+.share-btns .ico:hover { transform: translateY(-2px); text-decoration: none; }
+.share-btns .ico svg { width: 24px; height: 24px; }
+.share-btns .ico.main { background: var(--blueD); border-color: var(--blueD); color: #fff; }
+.share-btns .ico.brand { background: var(--b); border-color: var(--b); color: #fff; }
+.share-btns .ico.gmail { background: #fff; border-color: #fff; color: var(--b); }

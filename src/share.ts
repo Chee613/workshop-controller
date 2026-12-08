@@ -1,5 +1,18 @@
 import { formatStart, joinLink, type Room } from './room';
+import { siGmail, siTelegram, siWhatsapp, type SimpleIcon } from 'simple-icons';
 import { q } from './util';
+
+/** A brand logo from Simple Icons (CC0), drawn in currentColor. */
+const brand = (icon: SimpleIcon) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${icon.path}"/></svg>`;
+
+/** Plain action icons, stroked in currentColor. */
+const stroke = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICON = {
+  copy: stroke('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'),
+  link: stroke('<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>'),
+  mail: stroke('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
+  share: stroke('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>')
+};
 
 /** The invite as plain text, ready to paste into any chat. `withLink: false` leaves the link out (for apps that add it themselves). */
 export function inviteText(room: Room, code: string, withLink = true): string {
@@ -20,13 +33,14 @@ export const SHARE_DIALOG_HTML = `
     <div class="share-head"><h2 id="shareTitle">Invite participants</h2><button type="button" class="link" id="shClose">Close</button></div>
     <label for="shareText">Message <small>You can edit it before sharing.</small></label>
     <textarea id="shareText" rows="8"></textarea>
-    <div class="share-btns">
-      <button type="button" class="primary" id="shCopy">Copy message</button>
-      <button type="button" id="shLink">Copy link only</button>
-      <a class="btn wa" id="shWa" target="_blank" rel="noopener">WhatsApp</a>
-      <a class="btn tg" id="shTg" target="_blank" rel="noopener">Telegram</a>
-      <a class="btn" id="shMail" target="_blank" rel="noopener">Email</a>
-      <button type="button" id="shMore" hidden>More apps…</button>
+    <div class="share-btns" role="group" aria-label="Share options">
+      <button type="button" class="ico main" id="shCopy" aria-label="Copy message" title="Copy message">${ICON.copy}</button>
+      <button type="button" class="ico" id="shLink" aria-label="Copy link only" title="Copy link only">${ICON.link}</button>
+      <a class="ico brand" id="shWa" style="--b:#${siWhatsapp.hex}" target="_blank" rel="noopener" aria-label="Share on WhatsApp" title="WhatsApp">${brand(siWhatsapp)}</a>
+      <a class="ico brand" id="shTg" style="--b:#${siTelegram.hex}" target="_blank" rel="noopener" aria-label="Share on Telegram" title="Telegram">${brand(siTelegram)}</a>
+      <a class="ico gmail" id="shGmail" style="--b:#${siGmail.hex}" target="_blank" rel="noopener" aria-label="Send with Gmail" title="Gmail">${brand(siGmail)}</a>
+      <a class="ico" id="shMail" target="_blank" rel="noopener" aria-label="Send with another email app" title="Other email app">${ICON.mail}</a>
+      <button type="button" class="ico" id="shMore" hidden aria-label="More apps" title="More apps">${ICON.share}</button>
     </div>
     <p class="muted" id="shMsg" aria-live="polite"></p>
   </div>
@@ -50,7 +64,9 @@ export function wireShare(root: HTMLElement, code: string, getRoom: () => Room |
     q<HTMLAnchorElement>(root, '#shWa').href = `https://wa.me/?text=${encodeURIComponent(text)}`;
     q<HTMLAnchorElement>(root, '#shTg').href = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(withoutLink())}`;
     const title = getRoom()?.meta?.title ?? 'Workshop';
-    q<HTMLAnchorElement>(root, '#shMail').href = `mailto:?subject=${encodeURIComponent(`Join ${title}`)}&body=${encodeURIComponent(text)}`;
+    const subject = encodeURIComponent(`Join ${title}`);
+    q<HTMLAnchorElement>(root, '#shGmail').href = `https://mail.google.com/mail/?view=cm&fs=1&su=${subject}&body=${encodeURIComponent(text)}`;
+    q<HTMLAnchorElement>(root, '#shMail').href = `mailto:?subject=${subject}&body=${encodeURIComponent(text)}`;
   };
   box.addEventListener('input', sync);
 

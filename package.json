@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "firebase": "^13.4.0",
-    "qrcode-generator": "^2.0.4"
+    "qrcode-generator": "^2.0.4",
+    "simple-icons": "^16.40.0"
   },
   "devDependencies": {
     "@vite-pwa/assets-generator": "^2.0.0",

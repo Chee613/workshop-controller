@@ -40,27 +40,32 @@ function defaultStart(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T09:00`;
 }
 
-export function homeView(root: HTMLElement): () => void {
+/**
+ * `join` is the public page at `/`: just the room code box, the one to share.
+ * `host` is `/host`: open or schedule a room, and the rooms this browser hosts.
+ */
+export function homeView(root: HTMLElement, mode: 'join' | 'host'): () => void {
   const parade = SPECIES_IDS.map((id, i) => `<span class="av ${i % 4 === 1 ? 'st-help' : i % 4 === 3 ? 'st-done' : 'st-work'} lv-0">${characterSVG(id)}</span>`).join('');
   const rooms = hostedRooms();
   root.innerHTML = `
   <main class="home">
     <header class="hero">
       <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <h1>Workshop Room</h1>
-      <p>Everyone takes a seat, works through each step and raises a hand when they're stuck. The room moves on when everyone's green.</p>
+      <h1>${mode === 'host' ? 'Host a workshop' : 'Workshop Room'}</h1>
+      <p>${mode === 'host'
+        ? 'Open a classroom now or schedule one, then share its join link or QR code. Only the join link goes to participants.'
+        : "Take a seat, work through each step and raise your hand when you're stuck. The room moves on when everyone's green."}</p>
       <div class="parade" aria-hidden="true">${parade}</div>
     </header>
-    <div class="home-cards">
-      <form class="card" id="joinForm" novalidate>
+    <div class="home-cards ${mode}">
+      ${mode === 'join' ? `<form class="card" id="joinForm" novalidate>
         <h2>Join a room</h2>
         <label for="code">Room code</label>
         <input id="code" class="code-input" maxlength="6" autocomplete="off" spellcheck="false" placeholder="4K7QX2">
         <p class="err" id="joinErr" aria-live="polite"></p>
         <button class="big primary" type="submit">Join</button>
-      </form>
-      <form class="card" id="hostForm" novalidate>
-        <h2>Host a workshop</h2>
+      </form>` : `<form class="card" id="hostForm" novalidate>
+        <h2>New classroom</h2>
         <label for="title">Workshop name</label>
         <input id="title" maxlength="80" value="Build your first AI agent">
         ${sizePickerHTML('hostSize')}
@@ -84,9 +89,9 @@ export function homeView(root: HTMLElement): () => void {
         <small id="noStepsNote" hidden>You guide out loud. People tap I'm done after each step and you move the room on.</small>
         <p class="err" id="hostErr" aria-live="polite"></p>
         <button class="big primary" type="submit" id="hostBtn">Open the room</button>
-      </form>
+      </form>`}
     </div>
-    ${rooms.length ? `<section class="card"><h2>Rooms you host</h2><ul class="mine">${rooms.map((r) => `<li><a href="/host/${esc(r.code)}${r.key ? `?key=${esc(r.key)}` : ''}">${esc(r.title)}</a><span>${r.startsAt ? esc(formatStart(r.startsAt)) + ' · ' : ''}<code>${esc(r.code)}</code><button class="link forget" data-forget="${esc(r.code)}" aria-label="Remove ${esc(r.title)} from this list">Remove</button></span></li>`).join('')}</ul></section>` : ''}
+    ${mode === 'host' && rooms.length ? `<section class="card"><h2>Rooms you host</h2><ul class="mine">${rooms.map((r) => `<li><a href="/host/${esc(r.code)}${r.key ? `?key=${esc(r.key)}` : ''}">${esc(r.title)}</a><span>${r.startsAt ? esc(formatStart(r.startsAt)) + ' · ' : ''}<code>${esc(r.code)}</code><button class="link forget" data-forget="${esc(r.code)}" aria-label="Remove ${esc(r.title)} from this list">Remove</button></span></li>`).join('')}</ul></section>` : ''}
     ${usingEmulators ? '<p class="devnote">Running on the local Firebase emulators. Rooms vanish when they stop.</p>' : ''}
   </main>`;
 
@@ -99,6 +104,12 @@ export function homeView(root: HTMLElement): () => void {
     if (!root.querySelector('.mine li')) root.querySelector('.mine')?.closest('section')?.remove();
   });
 
+  if (mode === 'join') wireJoin(root);
+  else wireHost(root);
+  return () => {};
+}
+
+function wireJoin(root: HTMLElement): void {
   const joinForm = q<HTMLFormElement>(root, '#joinForm');
   const codeIn = q<HTMLInputElement>(root, '#code');
   codeIn.addEventListener('input', () => {
@@ -114,7 +125,9 @@ export function homeView(root: HTMLElement): () => void {
     }
     go(`/r/${code}`);
   });
+}
 
+function wireHost(root: HTMLElement): void {
   const hostForm = q<HTMLFormElement>(root, '#hostForm');
   const sizePicker = wireSizePicker(root, 'hostSize', { rows: 4, cols: 6 });
   const radio = (name: string) => hostForm.querySelector<HTMLInputElement>(`input[name=${name}]:checked`)!.value;
@@ -156,6 +169,4 @@ export function homeView(root: HTMLElement): () => void {
       btn.textContent = label;
     }
   });
-
-  return () => {};
 }

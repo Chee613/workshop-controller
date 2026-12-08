@@ -330,3 +330,7 @@ button.seat.empty:hover { opacity: .75; }
 .manage small { flex: 1 1 240px; }
 .mine li span { display: inline-flex; gap: 10px; align-items: center; }
 .forget { min-height: 32px; color: var(--mut); }
+
+/* The join page is one narrow card; the host page is one wide form */
+.home-cards.join { grid-template-columns: minmax(0, 440px); }
+.home-cards.host { grid-template-columns: minmax(0, 720px); }

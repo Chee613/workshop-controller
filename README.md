@@ -11,6 +11,15 @@ A live controller for hands-on workshops, shaped like a cartoon classroom.
 
 It's a PWA built with Vite and TypeScript (no framework) on Firebase Realtime Database, with anonymous sign-in.
 
+## Pages
+
+| Address | Who it's for |
+| --- | --- |
+| `/` | Participants: type a room code and join. This is the page to share. |
+| `/r/CODE` | Participants: the join link and QR code go straight here. |
+| `/host` | Hosts: open or schedule a classroom, and see the rooms this browser hosts. |
+| `/host/CODE` | Hosts: run a room. Controls only work for the creator or someone who opened a host link (`?key=…`). |
+
 ## Run it locally
 
 You need Node 20+ and Java 11+ (for the Firebase emulators).

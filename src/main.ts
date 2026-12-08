@@ -28,9 +28,13 @@ function route(): void {
   window.scrollTo(0, 0);
   if (page === 'host' && code) cleanup = hostView(app, code);
   else if ((page === 'r' || page === 'join') && code) cleanup = participantView(app, code);
-  else {
+  else if (page === 'host') {
+    document.title = 'Host a workshop · Workshop Room';
+    cleanup = homeView(app, 'host');
+  } else {
+    // Everything else, including /, is the participant-facing join page.
     document.title = 'Workshop Room';
-    cleanup = homeView(app);
+    cleanup = homeView(app, 'join');
   }
 }
 

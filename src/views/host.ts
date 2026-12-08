@@ -42,7 +42,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
   <header class="top">
     <div class="brand"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><div class="title-row"><h1 id="title">Workshop Room</h1><button class="link" id="rename" hidden>Rename</button></div>
       <form class="rename" id="renameForm" hidden><label for="newTitle" class="sr-only">Workshop name</label><input id="newTitle" maxlength="80" autocomplete="off"><button type="submit" class="primary">Save</button><button type="button" id="renameCancel">Cancel</button></form>
-      <small>Host view</small></div></div>
+      <small><a href="/host">All your rooms</a></small></div></div>
     <div class="room"><div class="qr" id="qr" role="img" aria-label="QR code for the join link"></div>
       <div><small>Room code</small><div class="code">${esc(code)}</div><button class="link" id="copy">Copy join link</button> <button class="link" id="copyHost" hidden>Copy host link</button></div></div>
     <div class="ctrls">
@@ -146,7 +146,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
   function render(): void {
     if (!loaded) return;
     if (!room?.meta || !room.state) {
-      root.querySelector('.host')!.innerHTML = `<section class="card notfound"><h2>Room ${esc(code)} doesn't exist</h2><p class="muted">Check the code, or <a href="/">open a new room</a>.</p></section>`;
+      root.querySelector('.host')!.innerHTML = `<section class="card notfound"><h2>Room ${esc(code)} doesn't exist</h2><p class="muted">Check the code, or <a href="/host">open a new room</a>.</p></section>`;
       return;
     }
     q(root, '#notHost').hidden = isHost();
@@ -330,7 +330,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
     unwatch();
     deleteRoom(code).then(() => {
       forgetHosted(code);
-      go('/');
+      go('/host');
     }, (e) => {
       failed(e);
       unwatch = watchRoom(code, (r) => {

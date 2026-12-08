@@ -334,3 +334,16 @@ button.seat.empty:hover { opacity: .75; }
 /* The join page is one narrow card; the host page is one wide form */
 .home-cards.join { grid-template-columns: minmax(0, 440px); }
 .home-cards.host { grid-template-columns: minmax(0, 720px); }
+
+/* Share invite dialog */
+.share-btn { order: -1; }
+dialog.share { width: min(560px, calc(100vw - 24px)); padding: 0; border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--ink); }
+dialog.share::backdrop { background: rgba(8, 12, 22, .6); }
+.share-in { display: grid; gap: 10px; padding: 18px 20px 20px; }
+.share-head { display: flex; justify-content: space-between; align-items: center; }
+.share-head h2 { font-size: 22px; }
+.share-in label small { display: inline; margin-left: 6px; font-weight: 600; }
+.share-in textarea { font: 15px/1.5 Nunito, system-ui, sans-serif; }
+.share-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn.wa { background: #25d366; border-color: #25d366; color: #073b1c; }
+.btn.tg { background: #1478b4; border-color: #1478b4; color: #fff; }

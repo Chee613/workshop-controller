@@ -197,7 +197,7 @@ function wireHost(root: HTMLElement): void {
     try {
       const { code, key } = await createRoom(title, size.rows, size.cols, steps, startsAt);
       rememberHosted({ code, title, key, ...(startsAt ? { startsAt } : {}) });
-      go(`/host/${code}`);
+      go(`/host/${code}?share`);
     } catch (x) {
       err.textContent = x instanceof Error ? x.message : 'Could not open the room. Try again.';
       btn.textContent = label;

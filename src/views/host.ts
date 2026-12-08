@@ -2,6 +2,7 @@ import qrcode from 'qrcode-generator';
 import { characterSVG, SPECIES } from '../characters';
 import { createClassroom, STAGE_HTML } from '../classroom';
 import { sizePickerHTML, wireSizePicker } from '../sizepicker';
+import { SHARE_DIALOG_HTML, wireShare } from '../share';
 import { serverNow, signedIn } from '../firebase';
 import { forgetHosted, hostedRooms, rememberHosted } from './home';
 import {
@@ -46,6 +47,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
     <div class="room"><div class="qr" id="qr" role="img" aria-label="QR code for the join link"></div>
       <div><small>Room code</small><div class="code">${esc(code)}</div><button class="link" id="copy">Copy join link</button> <button class="link" id="copyHost" hidden>Copy host link</button></div></div>
     <div class="ctrls">
+      <button class="primary share-btn" id="shareOpen">Share invite</button>
       ${sizePickerHTML('size')}
       ${import.meta.env.DEV ? '<button id="bots">Add 6 test people</button>' : ''}
     </div>
@@ -82,7 +84,8 @@ export function hostView(root: HTMLElement, code: string): () => void {
       <section class="card"><h2>Selected seat</h2><div id="insp"></div></section>
       <section class="card"><h2>Step log</h2><ol class="list log" id="log"></ol></section>
     </aside>
-  </main>`;
+  </main>
+  ${SHARE_DIALOG_HTML}`;
 
   try {
     const qr = qrcode(0, 'M');
@@ -117,13 +120,19 @@ export function hostView(root: HTMLElement, code: string): () => void {
 
   // A host link (?key=…) makes this browser a co-host. The key then leaves the
   // address bar, so it doesn't show on a projector or in a screenshot.
-  const urlKey = new URLSearchParams(location.search).get('key');
+  // ?share (added right after a room is created) opens the invite panel once.
+  const params = new URLSearchParams(location.search);
+  const urlKey = params.get('key');
+  let wantShare = params.has('share');
   let hostKey = urlKey ?? hostedRooms().find((r) => r.code === code)?.key ?? '';
-  if (urlKey) {
+  if (urlKey || wantShare) {
     const clean = new URL(location.href);
     clean.searchParams.delete('key');
+    clean.searchParams.delete('share');
     history.replaceState(null, '', clean.pathname + clean.search);
   }
+  const share = wireShare(root, code, () => room);
+  q(root, '#shareOpen').addEventListener('click', () => share.open());
 
   let unwatch = () => {};
   signedIn().then((u) => {
@@ -139,6 +148,10 @@ export function hostView(root: HTMLElement, code: string): () => void {
         else hostKey = '';
       }
       render();
+      if (wantShare && r?.meta) {
+        wantShare = false;
+        share.open();
+      }
     });
   });
   const tick = setInterval(render, 500);

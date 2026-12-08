@@ -1,0 +1,26 @@
+{
+  "name": "workshop-room",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "firebase emulators:exec --only auth,database --project demo-workshop-room --ui \"vite --host\"",
+    "dev:web": "vite --host",
+    "emulators": "firebase emulators:start --only auth,database --project demo-workshop-room",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "icons": "pwa-assets-generator",
+    "deploy": "npm run build && firebase deploy --only hosting,database"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@vite-pwa/assets-generator": "^2.0.0",
+    "firebase-tools": "^15.38.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}

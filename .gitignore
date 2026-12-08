@@ -1,0 +1,10 @@
+node_modules
+dist
+dev-dist
+.env
+.env.local
+*.log
+.firebase
+firebase-debug.log*
+database-debug.log*
+ui-debug.log*

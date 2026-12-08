@@ -237,3 +237,31 @@ legend { font-weight: 800; font-size: 14px; margin-bottom: 6px; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 .setup { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; }
+
+/* Participant: My step / Classroom tabs */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: light-dark(#e8ecf3, #141b2b); flex: none; }
+.seg button { min-height: 40px; border: 0; border-radius: 10px; background: none; color: var(--mut); font-size: 15px; }
+.seg button[aria-selected=true] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+.seg button.alert::after { content: ""; width: 9px; height: 9px; margin-left: 8px; border-radius: 50%; background: var(--red); animation: throb .5s infinite alternate; }
+.view { display: flex; flex-direction: column; gap: 12px; }
+.undo { align-self: center; min-height: 44px; border: 1.5px dashed var(--line); background: none; color: var(--mut); font-size: 15px; }
+.seat.me .nm { outline: 2.5px solid var(--blueD); outline-offset: 1px; }
+
+/* The classroom squeezed onto a phone */
+.mini-room .stage { border-radius: 16px; }
+.mini-room .win { display: none; }
+.mini-room .wall { gap: 8px; padding: 32px 10px 10px; border-bottom-width: 8px; }
+.mini-room .bunting { height: 22px; }
+.mini-room .board { min-height: 64px; padding: 4px 10px; border-width: 5px; }
+.mini-room .board span { font-size: 14px; }
+.mini-room .board b { font-size: 19px; }
+.mini-room .clock { width: 58px; }
+.mini-room .cface { width: 40px; height: 40px; border-width: 3px; }
+.mini-room .cface i { height: 12px; } .mini-room .cface .hs { height: 15px; }
+.mini-room .clock b { font-size: 14px; } .mini-room .clock small { display: none; }
+.mini-room .floor { padding: 12px 6px 14px; gap: 4px; }
+.mini-room .row { gap: 4px; }
+.mini-room .party { top: 44px; font-size: 16px; padding: 6px 14px; }
+.legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 0; font-size: 13px; font-weight: 700; color: var(--mut); }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
+.lg-g { background: var(--grnD); } .lg-y { background: var(--yel); } .lg-r { background: var(--redD); }

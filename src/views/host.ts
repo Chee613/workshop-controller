@@ -1,5 +1,6 @@
 import qrcode from 'qrcode-generator';
-import { characterSVG, EMPTY_SEAT_SVG, SPECIES } from '../characters';
+import { characterSVG, SPECIES } from '../characters';
+import { createClassroom, STAGE_HTML } from '../classroom';
 import { signedIn } from '../firebase';
 import {
   addTestPeople,
@@ -38,16 +39,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
   <p class="banner" id="notHost" hidden>You're not the host of this room, so the controls won't work. <a href="/r/${esc(code)}">Join as a participant</a></p>
   <main class="host">
     <section class="main" aria-label="Classroom">
-      <div class="stage" id="stage">
-        <div class="wall">
-          <svg class="bunting" aria-hidden="true"><defs><pattern id="bt" width="104" height="28" patternUnits="userSpaceOnUse"><path d="M2 3h22l-11 19z" fill="#EA4335"/><path d="M28 3h22l-11 19z" fill="#FBBC04"/><path d="M54 3h22l-11 19z" fill="#34A853"/><path d="M80 3h22l-11 19z" fill="#4285F4"/></pattern></defs><rect width="100%" height="28" fill="url(#bt)"/><rect width="100%" height="3" fill="#8a6a48"/></svg>
-          <div class="win" aria-hidden="true"></div>
-          <div class="board"><span id="stepNo"></span><b id="stepTitle"></b></div>
-          <div class="clock"><div class="cface" aria-hidden="true"><i class="hm" id="hm"></i><i class="hs" id="hs"></i></div><b id="clockT">00:00</b><small>on this step</small></div>
-        </div>
-        <div class="floor" id="floor"></div>
-        <div class="party">Everyone's green</div>
-      </div>
+      ${STAGE_HTML}
       <div class="dock">
         <div>
           <div class="bar" aria-hidden="true"><i id="barG" class="g"></i><i id="barY" class="y"></i><i id="barR" class="r"></i></div>
@@ -80,12 +72,11 @@ export function hostView(root: HTMLElement, code: string): () => void {
   let room: Room | null = null;
   let uid = '';
   let sel: string | null = null;
-  let layoutSig = '';
   let queueSig = 'init';
   let inspSig = '';
   let logSig = 'init';
-  const seatEls = new Map<string, HTMLElement>();
-  const floor = q(root, '#floor');
+  const classroom = createClassroom(q(root, '.main'), { interactive: true });
+  const floor = classroom.floor;
   const msg = (t: string) => text(q(root, '#msg'), t);
   const isHost = () => !!room?.meta && room.meta.hostUid === uid;
   const guard = (): boolean => {
@@ -105,35 +96,6 @@ export function hostView(root: HTMLElement, code: string): () => void {
   });
   const tick = setInterval(render, 500);
 
-  function buildFloor(r: Room, people: Seated[]): void {
-    const { rows, cols } = r.meta!;
-    const bySeat = new Map(people.map((x) => [x.p.seat, x]));
-    const sig = `${rows}x${cols}|` + people.map((x) => `${x.uid}:${x.p.seat}:${x.p.sp}:${x.p.name}`).sort().join();
-    if (sig === layoutSig) return;
-    layoutSig = sig;
-    const fresh = new Set(people.map((x) => x.uid).filter((id) => !seatEls.has(id)));
-    seatEls.clear();
-    let html = '';
-    // Back row on top, front row (A) nearest the host at the bottom.
-    for (let r2 = rows - 1; r2 >= 0; r2--) {
-      const pad = rows > 1 ? (r2 / (rows - 1)) * 7 : 0;
-      html += `<div class="row" style="--c:${cols};--pad:${pad.toFixed(1)}%">`;
-      for (let c = 0; c < cols; c++) {
-        const x = bySeat.get(r2 * cols + c);
-        html += x
-          ? `<button class="seat" data-uid="${esc(x.uid)}">${characterSVG(x.p.sp)}<span class="nm">${esc(x.p.name)}</span><span class="tm"></span></button>`
-          : `<div class="seat empty" aria-hidden="true">${EMPTY_SEAT_SVG}</div>`;
-      }
-      html += '</div>';
-    }
-    floor.innerHTML = html;
-    floor.querySelectorAll<HTMLElement>('[data-uid]').forEach((el) => {
-      const id = el.dataset.uid!;
-      seatEls.set(id, el);
-      if (fresh.has(id) && layoutSig) el.dataset.arrive = String(performance.now() + 700);
-    });
-  }
-
   function render(): void {
     if (!room) return;
     if (!room.meta || !room.state) {
@@ -145,25 +107,17 @@ export function hostView(root: HTMLElement, code: string): () => void {
     const steps = r.steps ?? [];
     const state = r.state!;
     const people = seated(r);
-    buildFloor(r, people);
+    classroom.update(r, people, sel);
     text(q(root, '#title'), r.meta!.title);
     document.title = `${r.meta!.title} · host`;
     q<HTMLSelectElement>(root, '#size').value = `${r.meta!.rows}x${r.meta!.cols}`;
 
-    const now = performance.now();
     let g = 0, y = 0, w = 0, away = 0;
     for (const x of people) {
       if (!x.online) away++;
       else if (x.s === 'done') g++;
       else if (x.s === 'help') y++;
       else w++;
-      const el = seatEls.get(x.uid);
-      if (!el) continue;
-      const arriving = Number(el.dataset.arrive ?? 0) > now;
-      setClass(el, `seat st-${x.s} lv-${x.online ? x.lv : 0}${x.claimed ? ' claimed' : ''}${x.online ? '' : ' away'}${sel === x.uid ? ' sel' : ''}${arriving ? ' arrive' : ''}`);
-      text(el.lastElementChild!, !x.online ? 'away' : x.s === 'done' ? `done ${fmt(x.took)}` : fmt(elapsed(x.since)));
-      const label = `${x.p.name}, ${x.online ? LABEL[x.s] : 'away'}${x.lv >= 2 && x.online ? ', frustrated' : ''}`;
-      if (el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label);
     }
     const present = g + y + w;
     text(q(root, '#nG'), String(g));
@@ -175,16 +129,7 @@ export function hostView(root: HTMLElement, code: string): () => void {
     q(root, '#barY').style.width = pct(y);
     q(root, '#barR').style.width = pct(w);
 
-    const step = steps[state.step];
-    const el = elapsed(state.stepStartedAt);
-    text(q(root, '#stepNo'), state.finished ? 'All steps finished' : `Step ${state.step + 1} of ${steps.length}`);
-    text(q(root, '#stepTitle'), state.finished ? 'Workshop complete' : step?.t ?? '');
-    text(q(root, '#clockT'), fmt(el));
-    q(root, '#hs').style.transform = `rotate(${((el / 1000) % 60) * 6}deg)`;
-    q(root, '#hm').style.transform = `rotate(${((el / 60000) % 60) * 6}deg)`;
-
     const allDone = present > 0 && g === present;
-    q(root, '#stage').classList.toggle('all', allDone && !state.finished);
     const next = q(root, '#next');
     const last = state.step >= steps.length - 1;
     setClass(next, allDone ? 'ready' : 'locked');

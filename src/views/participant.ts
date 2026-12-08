@@ -1,4 +1,5 @@
 import { characterSVG, SPECIES, SPECIES_IDS } from '../characters';
+import { createClassroom, STAGE_HTML } from '../classroom';
 import { signedIn } from '../firebase';
 import { elapsed, joinRoom, keepPresence, removePerson, seatName, seated, setStatus, watchRoom, type Room, type Seated } from '../room';
 import { esc, fmt, q, setClass, text } from '../util';
@@ -34,10 +35,21 @@ export function participantView(root: HTMLElement, code: string): () => void {
         <div class="ph-top"><span id="pTitle"></span><span id="pStep"></span></div>
         <div class="prog" aria-hidden="true"><i id="pProg"></i></div>
         <div class="alert" id="pAlert" aria-live="polite"></div>
-        <div class="me-row"><span class="av" id="pAv"></span><div><h2 id="pName"></h2><small id="pT"></small><small id="pSeat"></small></div></div>
-        <article class="step"><h3 id="sTitle"></h3><p id="sBody"></p><code id="sCode"></code></article>
-        <button class="big b-done" id="bDone">I'm done</button>
-        <button class="big b-hand" id="bHand">Raise hand</button>
+        <div class="seg" role="tablist" aria-label="View">
+          <button role="tab" id="tMe" aria-selected="true" aria-controls="vMe">My step</button>
+          <button role="tab" id="tClass" aria-selected="false" aria-controls="vClass">Classroom</button>
+        </div>
+        <div class="view" id="vMe" role="tabpanel" aria-labelledby="tMe">
+          <div class="me-row"><span class="av" id="pAv"></span><div><h2 id="pName"></h2><small id="pT"></small><small id="pSeat"></small></div></div>
+          <article class="step"><h3 id="sTitle"></h3><p id="sBody"></p><code id="sCode"></code></article>
+          <button class="big b-done" id="bDone">I'm done</button>
+          <button class="undo" id="bUndo" hidden>Undo, I'm not finished yet</button>
+          <button class="big b-hand" id="bHand">Raise hand</button>
+        </div>
+        <div class="view mini-room" id="vClass" role="tabpanel" aria-labelledby="tClass" hidden>
+          ${STAGE_HTML}
+          <p class="legend"><span><i class="lg-g"></i>Done</span><span><i class="lg-y"></i>Hand up</span><span><i class="lg-r"></i>Stuck a while</span></p>
+        </div>
         <small id="pClass" class="center"></small>
         <button class="leave" id="leave">Leave room</button>
       </div>
@@ -60,7 +72,9 @@ export function participantView(root: HTMLElement, code: string): () => void {
   let lastStepKey = 0;
   let wakeLock: { release(): Promise<void> } | null = null;
   const phone = q(root, '#phone');
-  const show = (id: 'loading' | 'join' | 'roomV' | 'ended') => {
+  const classroom = createClassroom(q(root, '#vClass'), { interactive: false, meUid: () => uid });
+  let view: 'me' | 'class' = 'me';
+  const show =(id: 'loading' | 'join' | 'roomV' | 'ended') => {
     for (const s of ['loading', 'join', 'roomV', 'ended']) q(root, '#' + s).hidden = s !== id;
   };
 
@@ -124,7 +138,11 @@ export function participantView(root: HTMLElement, code: string): () => void {
     const steps = r.steps ?? [];
     const state = r.state!;
     const step = steps[state.step];
-    const everyone = seated(r).filter((x) => x.online);
+    const all = seated(r);
+    const everyone = all.filter((x) => x.online);
+    if (view === 'class') classroom.update(r, all);
+    // A red dot on "My step" when things get urgent while looking at the class.
+    q(root, '#tMe').classList.toggle('alert', view === 'class' && m.s !== 'done' && m.lv >= 2);
     const done = everyone.filter((x) => x.s === 'done').length;
     const hands = everyone.filter((x) => x.s === 'help');
 
@@ -172,7 +190,9 @@ export function participantView(root: HTMLElement, code: string): () => void {
               `SOS: stuck for ${mins} minutes. Raise your hand now.`
             ][m.lv];
     text(q(root, '#pAlert'), alert);
-    text(q(root, '#bDone'), m.s === 'done' ? 'Not done after all' : "I'm done");
+    // Once done, the big green button steps aside for a quiet undo.
+    q(root, '#bDone').hidden = m.s === 'done';
+    q(root, '#bUndo').hidden = m.s !== 'done';
     text(q(root, '#bHand'), m.s === 'help' ? 'Lower my hand' : 'Raise hand');
     text(q(root, '#pClass'), `${done} of ${everyone.length} done · ${hands.length} ${hands.length === 1 ? 'hand' : 'hands'} up`);
   }
@@ -220,10 +240,25 @@ export function participantView(root: HTMLElement, code: string): () => void {
 
   q(root, '#bDone').addEventListener('click', () => {
     const m = me();
-    if (!m || !room) return;
-    if (m.s !== 'done') confetti();
-    setStatus(code, room, uid, m.s === 'done' ? 'work' : 'done', m.s).catch(fail);
+    if (!m || !room || m.s === 'done') return;
+    confetti();
+    setStatus(code, room, uid, 'done', m.s).catch(fail);
   });
+  q(root, '#bUndo').addEventListener('click', () => {
+    const m = me();
+    if (m && room && m.s === 'done') setStatus(code, room, uid, 'work', m.s).catch(fail);
+  });
+
+  const switchView = (next: 'me' | 'class') => {
+    view = next;
+    q(root, '#vMe').hidden = next !== 'me';
+    q(root, '#vClass').hidden = next !== 'class';
+    q(root, '#tMe').setAttribute('aria-selected', String(next === 'me'));
+    q(root, '#tClass').setAttribute('aria-selected', String(next === 'class'));
+    render();
+  };
+  q(root, '#tMe').addEventListener('click', () => switchView('me'));
+  q(root, '#tClass').addEventListener('click', () => switchView('class'));
   q(root, '#bHand').addEventListener('click', () => {
     const m = me();
     if (m && room) setStatus(code, room, uid, m.s === 'help' ? 'work' : 'help', m.s).catch(fail);
